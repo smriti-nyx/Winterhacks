@@ -1,120 +1,122 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  DeterministicTrainSimulator,
-  evaluateJourneyRisk,
-} from '../../backend/index.ts';
-import type { SimulatorScenarioId } from '../../backend/index.ts';
+import { DeterministicTrainSimulator } from '../../backend/index.ts';
+import type { SimulatedScenarioId } from '../../backend/index.ts';
 
-describe('DeterministicTrainSimulator', () => {
-  it('exposes all 7 required scenarios', () => {
+describe('Phase 3 DeterministicTrainSimulator', () => {
+  it('exposes all 7 required scenarios with explicit simulation metadata', () => {
     const sim = new DeterministicTrainSimulator();
     const scenarios = sim.listScenarios();
     const ids = scenarios.map((s) => s.id).sort();
 
     assert.deepEqual(ids, [
-      'decreasing_delay',
-      'increasing_delay',
-      'missed_connection',
-      'missing_data',
-      'on_time',
-      'stale_data',
-      'sudden_delay',
+      'connecting_train_delayed',
+      'connection_missed',
+      'major_delay',
+      'minor_delay',
+      'missing_or_stale_data',
+      'severe_delay',
+      'train_on_time',
     ]);
+    assert.equal(sim.isSimulated, true);
+    assert.equal(sim.providerName, 'fog-mode-simulator');
   });
 
-  it('produces identical repeatable outputs for the same scenario and tick', async () => {
-    const simA = new DeterministicTrainSimulator({ scenarioId: 'increasing_delay', tick: 2 });
-    const simB = new DeterministicTrainSimulator({ scenarioId: 'increasing_delay', tick: 2 });
+  it('produces identical repeatable outputs for the same scenario and tick', () => {
+    const simA = new DeterministicTrainSimulator({ scenarioId: 'major_delay', tick: 1 });
+    const simB = new DeterministicTrainSimulator({ scenarioId: 'major_delay', tick: 1 });
 
-    const snapA = await simA.getTrainStatus('12051', '2026-12-18');
-    const snapB = await simB.getTrainStatus('12051', '2026-12-18');
+    const resA = simA.runScenario();
+    const resB = simB.runScenario();
 
-    assert.deepEqual(snapA, snapB);
-    assert.equal(snapA.isSimulated, true);
-    assert.equal(snapA.source, 'fog-mode-simulator');
+    assert.deepEqual(resA, resB);
+    assert.equal(resA.isSimulated, true);
+    assert.equal(resA.simulationLabel, 'SIMULATED');
+    assert.equal(resA.contractAssessment.provenance.isSimulated, true);
   });
 
-  it('matches expected risk progression across all 7 scenarios', () => {
+  it('verifies all 7 scenarios produce expected ConnectionStatus, RiskLevel, and SIMULATED labels', () => {
     const sim = new DeterministicTrainSimulator();
-    const scenarioIds: SimulatorScenarioId[] = [
-      'on_time',
-      'increasing_delay',
-      'decreasing_delay',
-      'sudden_delay',
-      'missing_data',
-      'stale_data',
-      'missed_connection',
+    const scenarioIds: SimulatedScenarioId[] = [
+      'train_on_time',
+      'minor_delay',
+      'major_delay',
+      'severe_delay',
+      'connecting_train_delayed',
+      'connection_missed',
+      'missing_or_stale_data',
     ];
 
     for (const id of scenarioIds) {
-      const metadata = sim.getScenarioMetadata(id);
-      const timeline = sim.getScenarioTimeline(id);
+      const info = sim.getScenarioInfo(id);
+      const result = sim.runScenario(id);
 
+      assert.equal(result.isSimulated, true);
+      assert.equal(result.simulationLabel, 'SIMULATED');
       assert.equal(
-        timeline.length,
-        metadata.totalTicks,
-        `Scenario ${id} tick count mismatch`,
+        result.evaluation.overallStatus,
+        info.expectedStatus,
+        `Scenario ${id} status mismatch`,
       );
-      assert.deepEqual(
-        timeline.map((step) => step.riskLevel),
-        metadata.expectedRiskProgression,
-        `Scenario ${id} risk progression mismatch`,
+      assert.equal(
+        result.contractAssessment.overallRisk,
+        info.expectedRiskLevel,
+        `Scenario ${id} contract RiskLevel mismatch`,
       );
 
-      for (const step of timeline) {
-        assert.equal(step.incomingSnapshot.isSimulated, true);
-        assert.equal(step.connectingSnapshot.isSimulated, true);
+      for (const leg of result.journey.legs) {
+        assert.equal(leg.provenance.isSimulated, true);
+        assert.ok(leg.provenance.note?.startsWith('SIMULATED:'));
       }
     }
   });
 
-  it('integrates seamlessly with evaluateJourneyRisk and clamps tick advancement', () => {
-    const sim = new DeterministicTrainSimulator({ scenarioId: 'stale_data', tick: 0 });
-    const journey = sim.getJourney();
-
-    const tick0 = evaluateJourneyRisk({
-      journey,
-      snapshotsByKey: sim.getJourneySnapshots(),
+  it('handles connecting_train_delayed conservatively vs with expected departure', () => {
+    const sim = new DeterministicTrainSimulator({
+      scenarioId: 'connecting_train_delayed',
     });
-    assert.equal(tick0.overallRiskLevel, 'safe');
-    assert.equal(tick0.isSimulated, true);
 
-    sim.advanceTick(); // tick 1 (aging, 7 min old)
-    sim.advanceTick(); // tick 2 (stale, 15 min old)
-    assert.equal(sim.getCurrentTick(), 2);
-
-    // Clamps at final tick
-    sim.advanceTick();
-    assert.equal(sim.getCurrentTick(), 2);
-
-    const tick2 = evaluateJourneyRisk({
-      journey,
-      snapshotsByKey: sim.getJourneySnapshots(),
+    const conservative = sim.runScenario('connecting_train_delayed', {
+      useExpectedConnectingDeparture: false,
     });
-    assert.equal(tick2.overallRiskLevel, 'unknown');
-    assert.equal(tick2.hasStaleOrMissingData, true);
-    assert.equal(tick2.assessments[0].dataFreshness.isStale, true);
+    assert.equal(conservative.evaluation.overallStatus, 'MISSED');
+    assert.equal(conservative.journey.transfers[0].effectiveBufferMinutes, -2);
+
+    const expectedDep = sim.runScenario('connecting_train_delayed', {
+      useExpectedConnectingDeparture: true,
+    });
+    assert.equal(expectedDep.evaluation.overallStatus, 'WATCH');
+    assert.equal(expectedDep.journey.transfers[0].effectiveBufferMinutes, 13);
   });
 
-  it('returns honest unknown status for unconfigured trains and provides simulated alternatives', async () => {
-    const sim = new DeterministicTrainSimulator({ scenarioId: 'missed_connection' });
+  it('simulates both STALE and MISSING frames in missing_or_stale_data as UNKNOWN', () => {
+    const sim = new DeterministicTrainSimulator({ scenarioId: 'missing_or_stale_data' });
+    const timeline = sim.getScenarioTimeline();
 
-    const unknownTrain = await sim.getTrainStatus('99999', '2026-12-18');
-    assert.equal(unknownTrain.currentStatus, 'unknown');
-    assert.equal(unknownTrain.confidence, 'low');
-    assert.equal(unknownTrain.isSimulated, true);
+    assert.equal(timeline.length, 2);
 
-    const alternatives = await sim.findAlternatives('AGC', '2026-12-18T20:45:00+05:30');
-    assert.equal(alternatives.length, 3);
-    for (const alt of alternatives) {
-      assert.equal(alt.isSimulated, true);
-      assert.equal(alt.source, 'fog-mode-simulator');
-      assert.ok(alt.operatorVerificationNotice.toLowerCase().includes('verify'));
-    }
+    // Tick 0: STALE
+    assert.equal(timeline[0].journey.legs[0].provenance.status, 'STALE');
+    assert.equal(timeline[0].journey.legs[0].provenance.isSimulated, true);
+    assert.equal(timeline[0].evaluation.overallStatus, 'UNKNOWN');
 
-    const filteredLater = await sim.findAlternatives('AGC', '2026-12-18T21:30:00+05:30');
-    assert.equal(filteredLater.length, 2);
+    // Tick 1: MISSING
+    assert.equal(timeline[1].journey.legs[0].provenance.status, 'MISSING');
+    assert.equal(timeline[1].journey.legs[0].provenance.isSimulated, true);
+    assert.equal(timeline[1].evaluation.overallStatus, 'UNKNOWN');
+  });
+
+  it('returns null for unknown train numbers and clamps tick bounds', () => {
+    const sim = new DeterministicTrainSimulator({ scenarioId: 'train_on_time' });
+    assert.equal(sim.getLegStatus('99999'), null);
+    assert.notEqual(sim.getLegStatus('12051'), null);
+
+    sim.setTick(99);
+    assert.equal(sim.getCurrentTick(), 1);
+    sim.setTick(-5);
+    assert.equal(sim.getCurrentTick(), 0);
+    assert.equal(sim.advanceTick(), 1);
+    assert.equal(sim.advanceTick(), 1);
   });
 });

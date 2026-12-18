@@ -1,105 +1,106 @@
-import { addMinutesIso, diffMinutes } from '../../shared/time.ts';
 import type {
-  AlternativeService,
+  ISOTimestamp,
   Journey,
-  RiskLevel,
-  SimulatorScenarioId,
-  TrainDataProvider,
-  TrainStatusSnapshot,
-} from '../../shared/types.ts';
-import { evaluateConnectionRisk } from '../../functions/risk-engine/engine.ts';
+  JourneyLeg,
+  RiskAssessment,
+} from '../../../shared/src/contracts.ts';
+import {
+  assessJourneyConnections,
+  type JourneyConnectionEvaluation,
+} from '../../functions/risk-engine/assessment.ts';
 import {
   DEFAULT_SIMULATOR_ANCHOR_TIME,
-  SIMULATOR_SCENARIOS,
+  SIMULATED_SCENARIOS,
   SIMULATOR_SOURCE_ID,
-  createDemoAlternatives,
-  createDemoJourney,
-  type SimulatorScenarioInfo,
+  buildSimulatedAlternativeCandidates,
+  buildSimulatedJourneyForFrame,
+  type SimulatedScenarioId,
+  type SimulatedScenarioInfo,
 } from './scenarios.ts';
 
-/**
- * Configuration options for `DeterministicTrainSimulator`.
- */
-export interface SimulatorOptions {
-  scenarioId?: SimulatorScenarioId;
+export interface TrainSimulatorOptions {
+  scenarioId?: SimulatedScenarioId;
   tick?: number;
-  /** Fixed ISO-8601 anchor time for deterministic repeatability. */
-  anchorTime?: string;
-  /** Optional stale threshold passed when generating scenario timelines. */
+  anchorTime?: ISOTimestamp;
   staleThresholdMinutes?: number;
 }
 
-/**
- * Single step in a precomputed scenario timeline (useful for UI playback / scrubbers).
- */
-export interface SimulatorTimelineStep {
+export interface RunSimulationOptions {
+  tick?: number;
+  useExpectedConnectingDeparture?: boolean;
+  staleThresholdMinutes?: number;
+}
+
+export interface SimulationRunResult {
+  scenario: SimulatedScenarioInfo;
   tick: number;
-  observedAt: string;
-  incomingSnapshot: TrainStatusSnapshot;
-  connectingSnapshot: TrainStatusSnapshot;
-  riskLevel: RiskLevel;
-  bufferMinutes: number | null;
-  summary: string;
+  /** Always `true`; simulated outputs must never be presented as live data. */
+  isSimulated: true;
+  /** Explicit display badge required on all simulated results. */
+  simulationLabel: 'SIMULATED';
+  journey: Journey;
+  evaluation: JourneyConnectionEvaluation;
+  contractAssessment: RiskAssessment;
 }
 
 /**
- * Deterministic, repeatable railway simulator implementing `TrainDataProvider`.
+ * Deterministic, repeatable 7-scenario train simulator built directly on
+ * `@winterhacks/shared` contracts (`Journey`, `JourneyLeg`, `Transfer`, `RiskAssessment`).
  *
- * Every snapshot and alternative service produced by this class is explicitly
- * flagged with `isSimulated: true` and `source: 'fog-mode-simulator'`.
+ * Every simulated leg, journey, and evaluation explicitly sets `isSimulated: true`
+ * and `simulationLabel: 'SIMULATED'`.
  */
-export class DeterministicTrainSimulator implements TrainDataProvider {
+export class DeterministicTrainSimulator {
   public readonly providerName = SIMULATOR_SOURCE_ID;
   public readonly isSimulated = true as const;
 
-  private scenarioId: SimulatorScenarioId;
+  private scenarioId: SimulatedScenarioId;
   private tick: number;
-  private readonly anchorTime: string;
-  private readonly staleThresholdMinutes: number;
+  private readonly anchorTime: ISOTimestamp;
+  private readonly defaultStaleThresholdMinutes: number;
 
-  constructor(options?: SimulatorOptions) {
-    this.scenarioId = options?.scenarioId ?? 'increasing_delay';
+  constructor(options?: TrainSimulatorOptions) {
+    this.scenarioId = options?.scenarioId ?? 'train_on_time';
     this.anchorTime = options?.anchorTime ?? DEFAULT_SIMULATOR_ANCHOR_TIME;
-    this.staleThresholdMinutes = options?.staleThresholdMinutes ?? 10;
+    this.defaultStaleThresholdMinutes = options?.staleThresholdMinutes ?? 10;
     this.tick = this.clampTick(this.scenarioId, options?.tick ?? 0);
   }
 
-  private clampTick(scenarioId: SimulatorScenarioId, requestedTick: number): number {
-    const scenario = SIMULATOR_SCENARIOS[scenarioId];
-    const maxTick = scenario.ticks.length - 1;
+  private clampTick(scenarioId: SimulatedScenarioId, requestedTick: number): number {
+    const frames = SIMULATED_SCENARIOS[scenarioId].frames;
     if (!Number.isFinite(requestedTick) || requestedTick < 0) {
       return 0;
     }
-    return Math.min(Math.floor(requestedTick), maxTick);
+    return Math.min(Math.floor(requestedTick), frames.length - 1);
   }
 
   /**
-   * Lists metadata for all 7 supported simulator scenarios.
+   * Lists metadata for all 7 supported deterministic scenarios.
    */
-  public listScenarios(): SimulatorScenarioInfo[] {
-    return Object.values(SIMULATOR_SCENARIOS).map((s) => s.info);
+  public listScenarios(): SimulatedScenarioInfo[] {
+    return Object.values(SIMULATED_SCENARIOS).map((s) => s.info);
   }
 
   /**
-   * Returns metadata for the active (or specified) scenario.
+   * Returns metadata for the active or specified scenario.
    */
-  public getScenarioMetadata(
-    scenarioId: SimulatorScenarioId = this.scenarioId,
-  ): SimulatorScenarioInfo {
-    return SIMULATOR_SCENARIOS[scenarioId].info;
+  public getScenarioInfo(
+    scenarioId: SimulatedScenarioId = this.scenarioId,
+  ): SimulatedScenarioInfo {
+    return SIMULATED_SCENARIOS[scenarioId].info;
   }
 
   /**
    * Returns the active scenario identifier.
    */
-  public getScenarioId(): SimulatorScenarioId {
+  public getScenarioId(): SimulatedScenarioId {
     return this.scenarioId;
   }
 
   /**
-   * Switches the active scenario and optionally sets the tick (defaults to `0`).
+   * Switches the active scenario and optionally resets/sets the tick index.
    */
-  public setScenario(scenarioId: SimulatorScenarioId, tick: number = 0): void {
+  public setScenario(scenarioId: SimulatedScenarioId, tick: number = 0): void {
     this.scenarioId = scenarioId;
     this.tick = this.clampTick(scenarioId, tick);
   }
@@ -119,7 +120,7 @@ export class DeterministicTrainSimulator implements TrainDataProvider {
   }
 
   /**
-   * Advances the scenario by one tick (clamping at the final tick) and returns the new tick index.
+   * Advances the active scenario by one tick (clamped at the final tick).
    */
   public advanceTick(): number {
     this.tick = this.clampTick(this.scenarioId, this.tick + 1);
@@ -127,200 +128,86 @@ export class DeterministicTrainSimulator implements TrainDataProvider {
   }
 
   /**
-   * Returns the canonical deterministic demo journey for the simulator.
+   * Returns the canonical `Journey` for a scenario and tick without running assessment.
    */
-  public getJourney(): Journey {
-    return createDemoJourney(this.anchorTime);
+  public getSimulatedJourney(
+    scenarioId: SimulatedScenarioId = this.scenarioId,
+    tick: number = scenarioId === this.scenarioId ? this.tick : 0,
+  ): Journey {
+    const safeTick = this.clampTick(scenarioId, tick);
+    const frame = SIMULATED_SCENARIOS[scenarioId].frames[safeTick];
+    return buildSimulatedJourneyForFrame(scenarioId, frame, this.anchorTime);
   }
 
   /**
-   * Synchronously generates a deterministic `TrainStatusSnapshot` for a train at a given tick.
-   * Unknown train numbers or mismatched service dates resolve honestly to `currentStatus: 'unknown'`.
+   * Looks up a single simulated `JourneyLeg` by `trainNumber` for the given scenario/tick.
+   * Returns `null` for unknown trains (never fabricates a missing train).
    */
-  public getTrainStatusAtTick(
+  public getLegStatus(
     trainNumber: string,
-    serviceDate: string,
-    tick: number = this.tick,
-  ): TrainStatusSnapshot {
-    const journey = this.getJourney();
-    const scenario = SIMULATOR_SCENARIOS[this.scenarioId];
-    const safeTick = this.clampTick(this.scenarioId, tick);
-    const frame = scenario.ticks[safeTick];
+    scenarioId: SimulatedScenarioId = this.scenarioId,
+    tick: number = scenarioId === this.scenarioId ? this.tick : 0,
+  ): JourneyLeg | null {
+    const journey = this.getSimulatedJourney(scenarioId, tick);
+    return journey.legs.find((leg) => leg.trainNumber === trainNumber) ?? null;
+  }
 
-    const observedAt =
-      addMinutesIso(this.anchorTime, frame.observedOffsetMinutes) ?? this.anchorTime;
-    const leg1 = journey.legs[0];
-    const leg2 = journey.legs[1];
+  /**
+   * Runs a deterministic simulation and evaluates its connection risks.
+   */
+  public runScenario(
+    scenarioId: SimulatedScenarioId = this.scenarioId,
+    options?: RunSimulationOptions,
+  ): SimulationRunResult {
+    const safeTick = this.clampTick(
+      scenarioId,
+      options?.tick ?? (scenarioId === this.scenarioId ? this.tick : 0),
+    );
+    const scenario = SIMULATED_SCENARIOS[scenarioId];
+    const frame = scenario.frames[safeTick];
+    const rawJourney = buildSimulatedJourneyForFrame(scenarioId, frame, this.anchorTime);
 
-    if (trainNumber === leg1.trainNumber && serviceDate === leg1.serviceDate) {
-      const sourceUpdatedAt =
-        frame.sourceUpdatedOffsetMinutes !== undefined
-          ? (addMinutesIso(this.anchorTime, frame.sourceUpdatedOffsetMinutes) ?? undefined)
-          : undefined;
+    const evaluation = assessJourneyConnections({
+      journey: rawJourney,
+      staleThresholdMinutes:
+        options?.staleThresholdMinutes ?? this.defaultStaleThresholdMinutes,
+      useExpectedConnectingDeparture: options?.useExpectedConnectingDeparture,
+    });
 
-      let estimatedArrival: string | undefined;
-      if (!frame.omitEstimatedArrival && typeof frame.delayMinutes === 'number') {
-        estimatedArrival =
-          addMinutesIso(leg1.scheduledArrival, frame.delayMinutes) ?? undefined;
-      }
-
-      return {
-        trainNumber: leg1.trainNumber,
-        serviceDate: leg1.serviceDate,
-        observedAt,
-        source: SIMULATOR_SOURCE_ID,
-        sourceUpdatedAt,
-        currentStatus: frame.currentStatus,
-        scheduledArrival: leg1.scheduledArrival,
-        estimatedArrival,
-        delayMinutes: frame.delayMinutes,
-        platform: frame.platform,
-        confidence: frame.confidence,
-        isSimulated: true,
-        statusNote: frame.statusNote,
-      };
-    }
-
-    if (trainNumber === leg2.trainNumber && serviceDate === leg2.serviceDate) {
-      const connectingUpdatedAt = addMinutesIso(observedAt, -1) ?? observedAt;
-      return {
-        trainNumber: leg2.trainNumber,
-        serviceDate: leg2.serviceDate,
-        observedAt,
-        source: SIMULATOR_SOURCE_ID,
-        sourceUpdatedAt: connectingUpdatedAt,
-        currentStatus: 'on_time',
-        scheduledArrival: leg2.scheduledArrival,
-        estimatedArrival: leg2.scheduledArrival,
-        delayMinutes: 0,
-        platform: leg2.scheduledPlatform,
-        confidence: 'high',
-        isSimulated: true,
-        statusNote: 'Connecting service scheduled on time at Agra Cantt.',
-      };
-    }
+    const evaluatedJourney: Journey = {
+      ...rawJourney,
+      transfers: evaluation.updatedTransfers,
+    };
 
     return {
-      trainNumber,
-      serviceDate,
-      observedAt,
-      source: SIMULATOR_SOURCE_ID,
-      sourceUpdatedAt: undefined,
-      currentStatus: 'unknown',
-      confidence: 'low',
+      scenario: scenario.info,
+      tick: safeTick,
       isSimulated: true,
-      statusNote: `No simulated schedule found for train ${trainNumber} on ${serviceDate}.`,
+      simulationLabel: 'SIMULATED',
+      journey: evaluatedJourney,
+      evaluation,
+      contractAssessment: evaluation.contractAssessment,
     };
   }
 
   /**
-   * Implements `TrainDataProvider.getTrainStatus` for the active scenario tick.
-   */
-  public async getTrainStatus(
-    trainNumber: string,
-    serviceDate: string,
-  ): Promise<TrainStatusSnapshot> {
-    return this.getTrainStatusAtTick(trainNumber, serviceDate, this.tick);
-  }
-
-  /**
-   * Returns snapshots for all legs of the demo journey keyed by `${serviceDate}#${trainNumber}`,
-   * ready to pass directly into `evaluateJourneyRisk`.
-   */
-  public getJourneySnapshots(
-    tick: number = this.tick,
-  ): Record<string, TrainStatusSnapshot> {
-    const journey = this.getJourney();
-    const map: Record<string, TrainStatusSnapshot> = {};
-
-    for (const leg of journey.legs) {
-      const key = `${leg.serviceDate}#${leg.trainNumber}`;
-      map[key] = this.getTrainStatusAtTick(leg.trainNumber, leg.serviceDate, tick);
-    }
-
-    return map;
-  }
-
-  /**
-   * Implements `TrainDataProvider.findAlternatives`, returning deterministic simulated
-   * services departing `stationCode` strictly at or after `after`.
-   */
-  public async findAlternatives(
-    stationCode: string,
-    after: string,
-  ): Promise<AlternativeService[]> {
-    const normalizedStation = stationCode.trim().toUpperCase();
-    const allAlternatives = createDemoAlternatives(this.anchorTime);
-
-    return allAlternatives.filter((alt) => {
-      if (alt.departureStationCode.toUpperCase() !== normalizedStation) {
-        return false;
-      }
-      const delta = diffMinutes(alt.scheduledDeparture, after);
-      return delta !== null && delta >= 0;
-    });
-  }
-
-  /**
-   * Evaluates and returns every step of a scenario timeline for demo playback or testing.
+   * Returns every deterministic frame evaluation across a scenario's timeline.
    */
   public getScenarioTimeline(
-    scenarioId: SimulatorScenarioId = this.scenarioId,
-  ): SimulatorTimelineStep[] {
-    const previousScenario = this.scenarioId;
-    const previousTick = this.tick;
-
-    try {
-      this.setScenario(scenarioId, 0);
-      const journey = this.getJourney();
-      const leg1 = journey.legs[0];
-      const leg2 = journey.legs[1];
-      const transfer = journey.transfers[0];
-      const totalTicks = SIMULATOR_SCENARIOS[scenarioId].ticks.length;
-
-      const steps: SimulatorTimelineStep[] = [];
-      for (let i = 0; i < totalTicks; i += 1) {
-        const incomingSnapshot = this.getTrainStatusAtTick(
-          leg1.trainNumber,
-          leg1.serviceDate,
-          i,
-        );
-        const connectingSnapshot = this.getTrainStatusAtTick(
-          leg2.trainNumber,
-          leg2.serviceDate,
-          i,
-        );
-
-        const assessment = evaluateConnectionRisk({
-          journeyId: journey.journeyId,
-          incomingLeg: leg1,
-          connectingLeg: leg2,
-          transfer,
-          incomingSnapshot,
-          connectingSnapshot,
-          evaluatedAt: incomingSnapshot.observedAt,
-          config: {
-            freshness: {
-              staleThresholdMinutes: this.staleThresholdMinutes,
-            },
-          },
-        });
-
-        steps.push({
-          tick: i,
-          observedAt: incomingSnapshot.observedAt,
-          incomingSnapshot,
-          connectingSnapshot,
-          riskLevel: assessment.riskLevel,
-          bufferMinutes: assessment.bufferMinutes,
-          summary: assessment.explanation.summary,
-        });
-      }
-
-      return steps;
-    } finally {
-      this.scenarioId = previousScenario;
-      this.tick = previousTick;
+    scenarioId: SimulatedScenarioId = this.scenarioId,
+  ): SimulationRunResult[] {
+    const total = SIMULATED_SCENARIOS[scenarioId].frames.length;
+    const results: SimulationRunResult[] = [];
+    for (let i = 0; i < total; i += 1) {
+      results.push(this.runScenario(scenarioId, { tick: i }));
     }
+    return results;
+  }
+
+  /**
+   * Returns deterministic simulated alternative leg chains for recovery testing.
+   */
+  public getSimulatedAlternativeLegs(): JourneyLeg[][] {
+    return buildSimulatedAlternativeCandidates(this.anchorTime);
   }
 }
