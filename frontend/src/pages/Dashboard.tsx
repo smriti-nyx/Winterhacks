@@ -1,3 +1,4 @@
+import JourneyBuilder from '../components/journey/JourneyBuilder'
 import { useRef, useState } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Clock3,
@@ -51,14 +52,13 @@ interface DashboardProps {
 function Dashboard({ onReturnToLanding }: DashboardProps) {
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
   const [activeJourney, setActiveJourney] = useState(1)
-  const [planningNotice, setPlanningNotice] = useState(false)
+  const [showBuilder, setShowBuilder] = useState(false)
   const workspace = useRef<HTMLDivElement>(null)
   const journey = journeys.find((item) => item.id === activeJourney) ?? journeys[0]
   const hasTransfer = journey.id === 1
 
-  function navigate(tab: Tab, plan = false) {
+  function navigate(tab: Tab) {
     setActiveTab(tab)
-    setPlanningNotice(plan)
     const target = navigation.find((item) => item.name === tab)?.target
     const section = workspace.current?.querySelector<HTMLElement>(
       `#fm-dashboard-${target}`,
@@ -102,11 +102,16 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               <h1>Your journey, <em>protected.</em></h1>
               <p>Know the connection. See the risk. Find a way forward.</p>
             </div>
-            <button type="button" className="wd-primary" onClick={() => navigate('My journeys', true)}>
+            <button type="button" className="wd-primary" onClick={() => setShowBuilder(true)}>
               <Plus size={19} aria-hidden="true" /> Plan a journey
             </button>
           </div>
 
+          <div hidden={!showBuilder}>
+            <JourneyBuilder
+              onClose={() => setShowBuilder(false)}
+            />
+          </div>
           <div className="wd-grid">
             <section id="fm-dashboard-journeys" tabIndex={-1} className="wd-journey wd-panel" aria-label="Selected journey">
               <div className="wd-journey-image" aria-hidden="true" style={{ backgroundImage: `url("${dayStreet}")` }} />
@@ -131,7 +136,6 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
                     >{item.name}</button>
                   ))}
                 </div>
-                {planningNotice && <p className="wd-plan-notice" role="status">Journey creation is not available yet. Select a sample journey for now.</p>}
               </div>
             </section>
 
