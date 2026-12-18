@@ -38,22 +38,22 @@
 - [ ] 3.5 Connect simulator to risk engine and UI dashboard (with explicit `SIMULATED` badges)
 
 ## Phase 4 — AWS Backend & Persistence
-- [ ] 4.1 Initialize backend TypeScript package and shared module bindings
-- [ ] 4.2 Define AWS SAM template (`infrastructure/template.yaml`) for API Gateway, Lambda, DynamoDB, IAM
-- [ ] 4.3 Create Lambda handlers (`POST /journeys`, `GET /journeys`, `GET /journeys/{id}`, `PATCH /journeys/{id}`, `/status`, `/risks`, `/alternatives`, `/alerts/test`)
-- [ ] 4.4 Define DynamoDB tables (`Journeys`, `TrainSnapshots`, `RiskAssessments`, `Alerts`)
-- [ ] 4.5 Implement journey CRUD and validation logic
-- [ ] 4.6 Implement status & risk evaluation APIs
-- [ ] 4.7 Test persistence and local API execution
+- [x] 4.1 Initialize backend TypeScript package and shared module bindings (`@winterhacks/shared/contracts`)
+- [x] 4.2 Define AWS SAM template (`infrastructure/template.yaml`) for API Gateway, Lambda, DynamoDB, IAM (authored locally; not yet deployed to AWS)
+- [x] 4.3 Create Lambda handlers (`POST /journeys`, `GET /journeys/{journeyId}`, `POST /journeys/{journeyId}/assess`, `GET /journeys/{journeyId}/recovery`, `GET /health`)
+- [x] 4.4 Define DynamoDB tables (`Journeys`, `TrainSnapshots`, `RiskAssessments`, `Alerts`) and AWS SDK v3 repositories + in-memory adapters
+- [x] 4.5 Implement journey CRUD and Zod validation logic
+- [x] 4.6 Implement assessment, risk-engine port (`MockRiskEngineAdapter`), and recovery APIs
+- [x] 4.7 Test persistence and local API execution (`vitest` + `local-server.ts` smoke test)
 
 ## Phase 5 — Monitoring and Alerts
-- [ ] 5.1 Configure EventBridge Scheduler rule in SAM template
-- [ ] 5.2 Implement monitoring Lambda for active journeys in time window
-- [ ] 5.3 Connect train provider adapter with timeout, rate-limit, and exponential backoff
-- [ ] 5.4 Recalculate risk automatically and persist snapshots/assessments
-- [ ] 5.5 Configure Amazon SNS topic and publisher helper
-- [ ] 5.6 Implement alert deduplication (journey, transfer, risk transition, time window)
-- [ ] 5.7 Verify notification generation, deduplication, and CloudWatch logging/metrics
+- [x] 5.1 Configure EventBridge scheduled rule in SAM template (not yet deployed to AWS)
+- [x] 5.2 Implement monitoring Lambda (`monitor-journeys.ts`) for active journeys
+- [x] 5.3 Connect train provider adapter (`SIMULATED`, `CACHED`, gated `LIVE` placeholder) with staleness checks and fallback
+- [x] 5.4 Recalculate risk automatically and persist snapshots/assessments
+- [x] 5.5 Configure Amazon SNS topic (in SAM) and `SnsNotificationPublisher` (+ local log publisher)
+- [x] 5.6 Implement alert deduplication (journey + transition + time window, atomic DynamoDB conditional write)
+- [ ] 5.7 Verify notification generation, deduplication, and CloudWatch logging/metrics in live AWS (local unit/integration tests pass)
 
 ## Phase 6 — Recovery Planner
 - [ ] 6.1 Implement alternative-service discovery via `TrainDataProvider`

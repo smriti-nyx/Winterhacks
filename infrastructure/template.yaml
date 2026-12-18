@@ -1,0 +1,453 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Fog Mode AWS Backend (Hackathon MVP, Free Tier-conscious).
+  Provisions API Gateway REST API, Lambda handlers, 4 PAY_PER_REQUEST DynamoDB tables,
+  EventBridge scheduled monitoring rule, SNS alerts topic, and CloudWatch log groups.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+  AllowedOrigin:
+    Type: String
+    Default: "http://localhost:5173"
+    Description: Allowed CORS origin for the frontend (set to Amplify Hosting URL in prod).
+  TrainDataProvider:
+    Type: String
+    Default: simulator
+    AllowedValues:
+      - simulator
+      - live
+  StaleDataThresholdMinutes:
+    Type: Number
+    Default: 10
+  AlertDedupWindowMinutes:
+    Type: Number
+    Default: 30
+  MonitorScheduleExpression:
+    Type: String
+    Default: "rate(15 minutes)"
+    Description: EventBridge polling cadence for active journeys. Keep conservative for Free Tier.
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address to subscribe to SNS alerts.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+      - arm64
+    Tracing: PassThrough
+    Environment:
+      Variables:
+        NODE_ENV: !Ref Environment
+        PERSISTENCE_MODE: dynamodb
+        TRAIN_DATA_PROVIDER: !Ref TrainDataProvider
+        NOTIFICATION_MODE: sns
+        USE_CACHED_PROVIDER: "true"
+        STALE_DATA_THRESHOLD_MINUTES: !Ref StaleDataThresholdMinutes
+        ALERT_DEDUP_WINDOW_MINUTES: !Ref AlertDedupWindowMinutes
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+        JOURNEYS_TABLE: !Ref JourneysTable
+        TRAIN_SNAPSHOTS_TABLE: !Ref TrainSnapshotsTable
+        RISK_ASSESSMENTS_TABLE: !Ref RiskAssessmentsTable
+        ALERTS_TABLE: !Ref AlertsTable
+        SNS_ALERTS_TOPIC_ARN: !Ref AlertsTopic
+
+Resources:
+  # -------------------------
+  # API Gateway (REST API)
+  # -------------------------
+  FogModeApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub "fog-mode-api-${Environment}"
+      StageName: !Ref Environment
+      Cors:
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization,X-Request-Id'"
+        AllowOrigin: !Sub "'${AllowedOrigin}'"
+      TracingEnabled: false
+
+  # -------------------------
+  # DynamoDB Tables (PAY_PER_REQUEST for Free Tier / low idle cost)
+  # -------------------------
+  JourneysTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "FogModeJourneys-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: journeyId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: journeyId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: userId-createdAt-index
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      SSESpecification:
+        SSEEnabled: true
+
+  TrainSnapshotsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "FogModeTrainSnapshots-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: trainKey
+          AttributeType: S
+        - AttributeName: observedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trainKey
+          KeyType: HASH
+        - AttributeName: observedAt
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  RiskAssessmentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "FogModeRiskAssessments-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: journeyId
+          AttributeType: S
+        - AttributeName: assessmentSortKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: journeyId
+          KeyType: HASH
+        - AttributeName: assessmentSortKey
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "FogModeAlerts-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: journeyId
+          AttributeType: S
+        - AttributeName: alertSortKey
+          AttributeType: S
+        - AttributeName: deduplicationKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: journeyId
+          KeyType: HASH
+        - AttributeName: alertSortKey
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: deduplicationKey-index
+          KeySchema:
+            - AttributeName: deduplicationKey
+              KeyType: HASH
+          Projection:
+            ProjectionType: KEYS_ONLY
+      SSESpecification:
+        SSEEnabled: true
+
+  # -------------------------
+  # SNS Topic for Proactive Notifications
+  # -------------------------
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "fog-mode-alerts-${Environment}"
+
+  AlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # -------------------------
+  # Lambda Functions (Least-Privilege IAM Policies)
+  # -------------------------
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend
+      Handler: handlers/health.handler
+      Events:
+        HealthGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FogModeApi
+            Path: /health
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/health.ts
+
+  CreateJourneyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend
+      Handler: handlers/create-journey.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt JourneysTable.Arn
+      Events:
+        CreateJourneyPost:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FogModeApi
+            Path: /journeys
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/create-journey.ts
+
+  GetJourneyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend
+      Handler: handlers/get-journey.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt JourneysTable.Arn
+      Events:
+        GetJourneyGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FogModeApi
+            Path: /journeys/{journeyId}
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/get-journey.ts
+
+  AssessJourneyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend
+      Handler: handlers/assess-journey.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt JourneysTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+                - dynamodb:PutItem
+              Resource:
+                - !GetAtt TrainSnapshotsTable.Arn
+                - !GetAtt RiskAssessmentsTable.Arn
+                - !GetAtt AlertsTable.Arn
+                - !Sub "${AlertsTable.Arn}/index/deduplicationKey-index"
+            - Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: !Ref AlertsTopic
+      Events:
+        AssessJourneyPost:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FogModeApi
+            Path: /journeys/{journeyId}/assess
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/assess-journey.ts
+
+  GetRecoveryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend
+      Handler: handlers/get-recovery.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt JourneysTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource:
+                - !GetAtt RiskAssessmentsTable.Arn
+                - !GetAtt TrainSnapshotsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt TrainSnapshotsTable.Arn
+      Events:
+        GetRecoveryGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FogModeApi
+            Path: /journeys/{journeyId}/recovery
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/get-recovery.ts
+
+  MonitorJourneysFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend
+      Handler: handlers/monitor-journeys.handler
+      Timeout: 60
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt JourneysTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+                - dynamodb:PutItem
+              Resource:
+                - !GetAtt TrainSnapshotsTable.Arn
+                - !GetAtt RiskAssessmentsTable.Arn
+                - !GetAtt AlertsTable.Arn
+                - !Sub "${AlertsTable.Arn}/index/deduplicationKey-index"
+            - Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: !Ref AlertsTopic
+      Events:
+        ScheduledMonitor:
+          Type: Schedule
+          Properties:
+            Name: !Sub "fog-mode-monitor-${Environment}"
+            Schedule: !Ref MonitorScheduleExpression
+            Description: Periodically reassesses active journeys and sends deduplicated SNS alerts.
+            Enabled: true
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/monitor-journeys.ts
+
+  # -------------------------
+  # CloudWatch Log Retention (prevents indefinite storage cost)
+  # -------------------------
+  HealthFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${HealthFunction}"
+      RetentionInDays: 7
+
+  CreateJourneyFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${CreateJourneyFunction}"
+      RetentionInDays: 7
+
+  GetJourneyFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${GetJourneyFunction}"
+      RetentionInDays: 7
+
+  AssessJourneyFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AssessJourneyFunction}"
+      RetentionInDays: 7
+
+  GetRecoveryFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${GetRecoveryFunction}"
+      RetentionInDays: 7
+
+  MonitorJourneysFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${MonitorJourneysFunction}"
+      RetentionInDays: 7
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL for Fog Mode REST API Gateway stage
+    Value: !Sub "https://${FogModeApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+  AlertsTopicArn:
+    Description: ARN of the SNS Alerts Topic
+    Value: !Ref AlertsTopic
+  JourneysTableName:
+    Value: !Ref JourneysTable
+  TrainSnapshotsTableName:
+    Value: !Ref TrainSnapshotsTable
+  RiskAssessmentsTableName:
+    Value: !Ref RiskAssessmentsTable
+  AlertsTableName:
+    Value: !Ref AlertsTable
