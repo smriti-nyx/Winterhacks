@@ -219,17 +219,27 @@ export const journeyIdSchema = z
   .max(100)
   .regex(/^[a-zA-Z0-9_-]+$/, "journeyId must contain only alphanumeric characters, hyphens, or underscores.");
 
-export function parseWithSchema<T, I = unknown>(
-  schema: z.ZodType<T, z.ZodTypeDef, I>,
+
+export function parseWithSchema<S extends z.ZodType>(
+  schema: S,
   input: unknown,
   label: string
-): T {
+): z.output<S> {
   const result = schema.safeParse(input);
+
   if (!result.success) {
     const issues = result.error.issues
-      .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+      .map(
+        (issue) =>
+          `${issue.path.join(".") || "root"}: ${issue.message}`
+      )
       .join("; ");
-    throw new ValidationError(`Invalid ${label}: ${issues}`, result.error.issues);
+
+    throw new ValidationError(
+      `Invalid ${label}: ${issues}`,
+      result.error.issues
+    );
   }
+
   return result.data;
 }
