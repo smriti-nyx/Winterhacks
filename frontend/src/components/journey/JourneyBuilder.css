@@ -174,3 +174,24 @@
         width: 100%;
     }
 }
+
+.jb-errors {
+    margin-top: 20px;
+    padding: 16px;
+    border: 1px solid rgba(255, 146, 120, 0.4);
+    background: rgba(255, 146, 120, 0.08);
+    border-radius: 12px;
+    color: #ffb7a5;
+}
+
+.jb-errors h3 {
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.jb-errors ul {
+    padding-left: 20px;
+    list-style: disc;
+    font-size: 13px;
+    line-height: 1.8;
+}
