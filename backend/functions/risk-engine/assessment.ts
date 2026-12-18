@@ -312,6 +312,9 @@ export function assessTransferConnection(
       case 'MISSED':
         summary = `Connection at ${transfer.stationCode} is MISSED (${buffer.remainingBufferMinutes} min buffer).`;
         break;
+      case 'UNKNOWN':
+        summary = `Connection status at ${transfer.stationCode} is UNKNOWN: the buffer could not be classified.`;
+        break;
     }
   }
 
