@@ -2,52 +2,53 @@
 
 **Session Date:** 2026-12-18  
 **Branch:** `pratham` (merged `main` at `8752d45`; not merged back into `main`)  
-**Current Phase:** Phase 2 — Core Risk Engine (Milestone 1: Deterministic Connection Buffer Calculator)
+**Current Phase:** Phase 2 Complete — Core Risk Engine (Contract-Aligned)
 
 ---
 
 ## 1. Completed in This Session
-- Inspected merged repository structure (`shared/src/contracts.ts`, `frontend/`, `backend/`, `tests/`, `docs/ARCHITECTURE.md`, `README.md`).
-- Implemented the deterministic connection buffer calculator in `backend/functions/risk-engine/buffer.ts` importing canonical types (`ISOTimestamp`, `JourneyLeg`, `Transfer`, `DataStatus`) directly from `shared/src/contracts.ts` without duplicating shared interfaces.
-- Re-exported buffer calculator APIs from `backend/functions/risk-engine/index.ts`.
-- Created unit test suite `tests/unit/buffer-calculator.test.ts` covering positive, tight, fractional, zero, and negative buffers, midnight/timezone rollovers, malformed/missing inputs, provenance `STALE`/`MISSING` handling, and conservative vs expected connecting train departures.
+- Implemented `DataProvenance` freshness and integrity evaluation (`backend/shared/provenance.ts`) directly on `@winterhacks/shared` contracts (`DataProvenance`, `DataStatus`, `ISOTimestamp`).
+- Implemented Phase 2 risk classification (`SAFE`, `WATCH`, `HIGH_RISK`, `MISSED`, `UNKNOWN`) and station transfer-time handling (`backend/functions/risk-engine/classification.ts`) with mapping to shared `RiskLevel` (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
+- Implemented explainable transfer and journey risk evaluation (`backend/functions/risk-engine/assessment.ts`) integrating `calculateTransferBuffer`, contradiction checks, stale/missing data `UNKNOWN` safety, and canonical `RiskAssessment` output.
+- Added comprehensive Phase 2 unit tests (`tests/unit/phase2-risk-assessment.test.ts`).
 
 ## 2. Files Created
-- `backend/functions/risk-engine/buffer.ts`
-- `tests/unit/buffer-calculator.test.ts`
+- `backend/shared/provenance.ts`
+- `backend/functions/risk-engine/classification.ts`
+- `backend/functions/risk-engine/assessment.ts`
+- `tests/unit/phase2-risk-assessment.test.ts`
 
 ## 3. Files Modified
+- `backend/shared/index.ts`
 - `backend/functions/risk-engine/index.ts`
 - `SESSION_HANDOFF.md`
 
 ## 4. Commands Executed
-- `git status`, `git branch -a`, `git log -n 5 --oneline`
-- `node --test tests/unit/buffer-calculator.test.ts tests/unit/time-and-freshness.test.ts tests/unit/transfer-calculation.test.ts tests/unit/risk-engine.test.ts tests/unit/train-simulator.test.ts`
+- `node --test tests/unit/phase2-risk-assessment.test.ts tests/unit/buffer-calculator.test.ts tests/unit/time-and-freshness.test.ts tests/unit/transfer-calculation.test.ts tests/unit/risk-engine.test.ts tests/unit/train-simulator.test.ts`
 
 ## 5. Tests Performed
 - Unit tests via Node.js `v26.9.0` built-in test runner (`node --test`).
 
 ## 6. Test Results
-- `tests/unit/buffer-calculator.test.ts`: 5/5 tests passed.
-- Full `tests/unit/*.test.ts`: 6 suites, 30/30 tests passed, 0 failed.
+- `tests/unit/phase2-risk-assessment.test.ts`: 6/6 tests passed.
+- Full `tests/unit/*.test.ts`: 9 suites, 36/36 tests passed, 0 failed.
 
 ## 7. Current Errors
-- None. Note: pre-merge `backend/shared/types.ts` (from commit `a50bc9b`) still contains earlier domain definitions created before `shared/src/contracts.ts` merged from `main`; it will be reconciled/deduplicated in the next Phase 2 risk-engine integration step.
+- None.
 
 ## 8. Remaining Work
-- **Phase 2 (Next):** Align risk classification (`SAFE`, `WATCH`, `HIGH_RISK`, `MISSED`, `UNKNOWN`), explainable risk assessment, and missing/stale data handling directly with `shared/src/contracts.ts` and remove duplicate pre-merge interfaces.
-- **Phase 3:** Align deterministic train simulator with `shared/src/contracts.ts` (`DataProvenance`, `JourneyLeg`, `Journey`, `DataStatus`) covering all 7 scenarios.
-- **Phase 4:** Implement Recovery Engine (alternative connection identification, feasibility checks, extra waiting-time calculations, ranking, and explanations) returning `RecoveryOption[]`.
-- **Phase 5 & Docs:** Complete unit tests and backend usage/example README.
+- **Phase 3 (Next):** Build/align the deterministic Train Simulator on `shared/src/contracts.ts` (`Journey`, `JourneyLeg`, `Transfer`, `DataProvenance`) covering all 7 required scenarios (on time, minor delay, major delay, severe delay, connecting train delayed, connection missed, missing or stale train data) and reconcile pre-merge `backend/shared/types.ts` so zero duplicate shared interfaces remain.
+- **Phase 4:** Implement Recovery Engine (alternative connection identification, feasibility checks, additional waiting-time calculations, ranking, and explanations returning `RecoveryOption[]`).
+- **Phase 5 & Docs:** Complete remaining scenario/edge-case tests and backend usage README with example inputs/outputs.
 
 ## 9. Exact Next Task
-- Implement and test the Phase 2 risk classification (`SAFE`, `WATCH`, `HIGH_RISK`, `MISSED`, `UNKNOWN`), explainable risk assessment, and missing/stale data handling wired to `calculateTransferBuffer` and `shared/src/contracts.ts`.
+- Implement Phase 3 Deterministic Train Simulator on `@winterhacks/shared` contracts covering all 7 scenarios and remove pre-merge duplicate domain interfaces.
 
 ## 10. Exact Commands Needed to Resume
 ```powershell
 git status
-node --test tests/unit/buffer-calculator.test.ts
+node --test tests/unit/*.test.ts
 ```
 
 ## 11. Manual Actions Required
-- None. Do not merge `pratham` into `main` until all Phase 2–5 deliverables are verified.
+- None. Do not merge `pratham` into `main` until all deliverables are verified.
