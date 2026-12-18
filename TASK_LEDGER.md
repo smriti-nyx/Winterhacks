@@ -5,22 +5,30 @@
 ## Phase 0 — Project Initialization
 - [x] 0.1 Inspect workspace (`/Users/smritimishra/Desktop/THE F/Winterhacks /Winterhacks`)
 - [x] 0.2 Read all attached documentation (`ARCHITECTURE.md`, `ARCHITECTURE.pdf`, `PROJECT_DETAILS.md`, `PROJECT_DETAILS.pdf`, `README.md`)
-- [ ] 0.3 Create project directory structure (`frontend/`, `backend/`, `infrastructure/`, `docs/`, `tests/`)
-- [ ] 0.4 Create all progress-management and root docs (`MASTER_PLAN.md`, `PROJECT_STATUS.md`, `TASK_LEDGER.md`, `SESSION_HANDOFF.md`, `DECISIONS.md`, `CHANGELOG.md`, `TROUBLESHOOTING.md`, `README.md`, `.env.example`, `.gitignore`)
+- [x] 0.3 Create project directory structure (`frontend/`, `backend/`, `infrastructure/`, `docs/`, `tests/`)
+- [x] 0.4 Create all progress-management and root docs (`MASTER_PLAN.md`, `PROJECT_STATUS.md`, `TASK_LEDGER.md`, `SESSION_HANDOFF.md`, `DECISIONS.md`, `CHANGELOG.md`, `TROUBLESHOOTING.md`, `README.md`, `.env.example`, `.gitignore`)
 - [ ] 0.5 Initialize Git baseline commit
-- [ ] 0.6 Set up React, TypeScript, Vite, and Tailwind CSS in `frontend/`
-- [ ] 0.7 Verify that the frontend builds and runs locally
-- [ ] 0.8 Update handoff and status docs for Phase 1
+- [x] 0.6 Set up React, TypeScript, Vite, and Tailwind CSS in `frontend/`
+- [x] 0.7 Verify that the frontend builds and runs locally
+- [x] 0.8 Update handoff and status docs for Phase 1
 
 ## Phase 1 — UI Foundation
-- [ ] 1.1 Establish design tokens (dark navy/charcoal palette, icy blue/cyan accents, accessible status colors, typography)
-- [ ] 1.2 Create application navigation shell and routing
-- [ ] 1.3 Build landing page (problem framing, 8:15 PM demo story, architecture/trust highlights, CTA to dashboard/builder)
-- [ ] 1.4 Build journey dashboard layout (header, journey selector, hero status summary, grid panels)
+- [x] 1.1 Establish design tokens (dark navy/charcoal palette, icy blue/cyan accents, accessible status colors, typography)
+- [x] 1.2 Create application navigation shell and routing (Landing <-> Dashboard state-preserving toggle in `App.tsx`)
+- [x] 1.3 Build landing page (Task F-04: FrozenEntrance, JourneyScene day-to-night crossfade, ControlCentre, scoped `landing.css`)
+- [x] 1.4 Build dashboard layout (header, journey selector, hero status summary, grid panels)
 - [ ] 1.5 Create reusable UI components (status badges with icon+text, freshness pills, simulated-data banner, metric cards)
 - [ ] 1.6 Create visual journey timeline (legs, stations, transfer nodes, platform/walking annotations)
 - [ ] 1.7 Create connection risk cards (buffer breakdown, explanation panel, data freshness)
-- [ ] 1.8 Verify responsive layout across desktop and mobile viewports
+- [ ] 1.8 Verify responsive layout and interactive landing/dashboard flows in live browser across desktop and mobile viewports
+
+### F-04.1 — Winter dashboard
+- [x] Inspect current F-04 archive and run baseline build/lint.
+- [x] Redesign dashboard without touching landing scenes, assets, dependencies, shared or backend code.
+- [x] Fix demo journey display mismatch and scroll reset; preserve selection and navigation.
+- [x] Verify production build/lint and Chromium dashboard interactions, images, responsive overflow, reduced motion and console errors.
+- [ ] Apply patch and verify on the local Mac; review and commit.
+- [ ] F-05 — Functional multi-leg journey builder.
 
 ## Phase 2 — Business Logic (Connection Risk Engine)
 - [ ] 2.1 Create canonical TypeScript domain models (`Journey`, `JourneyLeg`, `Transfer`, `TrainStatusSnapshot`, `RiskAssessment`, `Alert`, `AlternativeService`)

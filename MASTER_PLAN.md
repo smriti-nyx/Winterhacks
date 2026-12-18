@@ -19,11 +19,19 @@
 
 ---
 
+## F-04.1 checkpoint and frontend direction
+
+- Retain the verified F-04 cinematic winter landing; the dashboard uses an original frosted-glass winter workspace inspired by the supplied travel design reference.
+- Prioritize F-05 journey builder, shared-contract dashboard/API integration, simulator and recovery before additional cinematic polish.
+- All displayed sample data stays visibly simulated until the real backend supplies provenance. No duplicate risk logic in the UI.
+- Do not mark local deployment or teammate functionality complete on the basis of this archive.
+- Keep shared/src/contracts.ts authoritative; see SHARED_DATA_CONTRACT.md for coordination notes.
+
 ## 2. Technology Stack
 
 | Layer | Technology | Rationale |
 |---|---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS, Lucide React, Recharts | Fast build, strict typing, accessible dark railway-intelligence UI |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Lucide React, Motion | Fast build, strict typing, cinematic winter landing and accessible glass workspace |
 | Backend Compute | Node.js 20+ / TypeScript on AWS Lambda (+ local dev server adapter) | Shares canonical domain types and pure risk engine with frontend & tests |
 | API Layer | Amazon API Gateway (HTTP API / REST) | HTTPS JSON contract matching `docs/ARCHITECTURE.md` |
 | Persistence | Amazon DynamoDB (`Journeys`, `TrainSnapshots`, `RiskAssessments`, `Alerts`) | Simple, low-latency, clear access patterns with GSIs and TTL |

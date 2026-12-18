@@ -1,0 +1,643 @@
+/* Fog Mode — Cinematic Winter Landing Page (Scoped Styles) */
+
+.fm-landing {
+  --fm-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --fm-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  background-color: var(--winter-midnight);
+  color: var(--winter-snow);
+  font-family: var(--fm-sans);
+  overflow-x: clip;
+}
+
+/* Sticky Top Shortcut Bar */
+.fm-landing-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px clamp(20px, 4vw, 48px);
+  background: linear-gradient(180deg, rgba(11, 20, 32, 0.86) 0%, rgba(11, 20, 32, 0.35) 70%, rgba(11, 20, 32, 0) 100%);
+  pointer-events: none;
+}
+
+.fm-landing-nav-brand,
+.fm-landing-nav-cta {
+  pointer-events: auto;
+}
+
+.fm-landing-nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--winter-snow);
+  text-decoration: none;
+}
+
+.fm-landing-monogram {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: rgba(28, 48, 66, 0.85);
+  border: 1px solid rgba(169, 196, 214, 0.35);
+  color: var(--winter-snow);
+  font-family: var(--fm-serif);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.fm-landing-wordmark {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.fm-landing-wordmark strong {
+  font-family: var(--fm-serif);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--winter-snow);
+}
+
+.fm-landing-wordmark span {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--winter-glacier);
+}
+
+.fm-landing-nav-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(169, 196, 214, 0.36);
+  background: rgba(11, 20, 32, 0.78);
+  backdrop-filter: blur(10px);
+  color: var(--winter-snow);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.fm-landing-nav-cta:hover {
+  background: rgba(28, 48, 66, 0.94);
+  border-color: var(--winter-glacier);
+  transform: translateY(-1px);
+}
+
+.fm-landing-nav-cta:focus-visible,
+.fm-btn-primary:focus-visible,
+.fm-btn-secondary:focus-visible {
+  outline: 2px solid var(--winter-amber);
+  outline-offset: 3px;
+}
+
+/* Shared Editorial Typography */
+.fm-eyebrow {
+  margin: 0 0 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--winter-glacier);
+}
+
+.fm-display-title {
+  margin: 0;
+  font-family: var(--fm-serif);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.06;
+  color: var(--winter-snow);
+}
+
+/* =========================================================
+   SCENE 1 — FROZEN ENTRANCE
+   ========================================================= */
+.fm-entrance {
+  position: relative;
+  min-height: 100svh;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background-color: var(--winter-midnight);
+  isolation: isolate;
+}
+
+.fm-gate-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.fm-gate-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+.fm-gate-half--left {
+  left: 0;
+}
+
+.fm-gate-half--right {
+  right: 0;
+}
+
+.fm-gate-image {
+  position: absolute;
+  top: 0;
+  width: 200%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.fm-gate-half--left .fm-gate-image {
+  left: 0;
+}
+
+.fm-gate-half--right .fm-gate-image {
+  right: 0;
+}
+
+.fm-entrance-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(11, 20, 32, 0.72) 0%, rgba(11, 20, 32, 0.56) 46%, rgba(11, 20, 32, 0.78) 100%),
+    linear-gradient(180deg, rgba(11, 20, 32, 0.52) 0%, rgba(11, 20, 32, 0.34) 45%, rgba(11, 20, 32, 0.92) 100%);
+  pointer-events: none;
+}
+
+.fm-entrance-content {
+  position: relative;
+  z-index: 3;
+  max-width: 760px;
+  padding: 112px 24px 88px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fm-entrance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  margin-bottom: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(169, 196, 214, 0.3);
+  background: rgba(11, 20, 32, 0.62);
+  color: var(--winter-glacier);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.fm-entrance-title {
+  font-size: clamp(2.85rem, 7vw, 5.4rem);
+  text-shadow: 0 10px 34px rgba(11, 20, 32, 0.65);
+}
+
+.fm-entrance-subtitle {
+  margin: 22px 0 0;
+  max-width: 560px;
+  font-size: clamp(1rem, 1.6vw, 1.18rem);
+  line-height: 1.65;
+  color: rgba(237, 244, 248, 0.9);
+  text-shadow: 0 2px 16px rgba(11, 20, 32, 0.75);
+}
+
+.fm-entrance-actions {
+  margin-top: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+.fm-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 188, 102, 0.65);
+  background: var(--winter-amber);
+  color: var(--winter-midnight);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fm-btn-primary:hover {
+  background: #ffca84;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(255, 188, 102, 0.24);
+}
+
+.fm-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(169, 196, 214, 0.38);
+  background: rgba(11, 20, 32, 0.58);
+  color: var(--winter-snow);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.fm-btn-secondary:hover {
+  background: rgba(28, 48, 66, 0.85);
+  border-color: var(--winter-glacier);
+  transform: translateY(-1px);
+}
+
+.fm-entrance-scroll-hint {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(237, 244, 248, 0.72);
+  pointer-events: none;
+}
+
+/* =========================================================
+   SCENES 2 & 3 — THE JOURNEY & INTO THE NIGHT
+   ========================================================= */
+.fm-journey-stage {
+  position: relative;
+  width: 100%;
+  background-color: var(--winter-midnight);
+}
+
+.fm-journey-backdrop {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  z-index: 1;
+  background-color: var(--winter-midnight);
+}
+
+.fm-journey-frame {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+}
+
+.fm-journey-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.fm-journey-scrim-day {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(11, 20, 32, 0.86) 0%, rgba(11, 20, 32, 0.62) 52%, rgba(11, 20, 32, 0.36) 100%),
+    linear-gradient(180deg, rgba(11, 20, 32, 0.52) 0%, rgba(11, 20, 32, 0.25) 45%, rgba(11, 20, 32, 0.76) 100%);
+  pointer-events: none;
+}
+
+.fm-journey-scrim-night {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(11, 20, 32, 0.62) 0%, rgba(11, 20, 32, 0.44) 45%, rgba(11, 20, 32, 0.92) 100%),
+    radial-gradient(circle at 72% 46%, rgba(255, 188, 102, 0.08) 0%, rgba(11, 20, 32, 0.62) 70%);
+  pointer-events: none;
+}
+
+.fm-journey-flow {
+  position: relative;
+  z-index: 2;
+  margin-top: -100vh;
+}
+
+.fm-scene-band {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: clamp(96px, 14vh, 148px) clamp(20px, 5vw, 48px);
+}
+
+.fm-scene-day {
+  min-height: 110vh;
+  display: flex;
+  align-items: center;
+}
+
+.fm-scene-day-inner {
+  max-width: 620px;
+  padding: clamp(24px, 4vw, 38px);
+  border-radius: 16px;
+  background: rgba(11, 20, 32, 0.58);
+  border: 1px solid rgba(169, 196, 214, 0.2);
+  backdrop-filter: blur(8px);
+}
+
+.fm-scene-headline {
+  font-size: clamp(2.15rem, 4.8vw, 3.85rem);
+}
+
+.fm-scene-copy {
+  margin: 20px 0 0;
+  font-size: clamp(1rem, 1.35vw, 1.12rem);
+  line-height: 1.72;
+  color: rgba(237, 244, 248, 0.88);
+}
+
+.fm-scene-day-meta {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(169, 196, 214, 0.2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 13px;
+  color: var(--winter-glacier);
+}
+
+.fm-scene-night {
+  min-height: 120vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: clamp(112px, 16vh, 176px);
+}
+
+.fm-scene-night-header {
+  max-width: 660px;
+}
+
+.fm-eyebrow--amber {
+  color: var(--winter-amber);
+}
+
+.fm-capability-grid {
+  margin-top: 40px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.fm-capability-card {
+  padding: 26px 24px;
+  border-radius: 14px;
+  background: rgba(11, 20, 32, 0.82);
+  border: 1px solid rgba(169, 196, 214, 0.22);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fm-capability-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(28, 48, 66, 0.9);
+  border: 1px solid rgba(169, 196, 214, 0.28);
+  color: var(--winter-amber);
+}
+
+.fm-capability-card h3 {
+  margin: 4px 0 0;
+  font-family: var(--fm-serif);
+  font-size: 1.32rem;
+  font-weight: 500;
+  color: var(--winter-snow);
+}
+
+.fm-capability-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: rgba(237, 244, 248, 0.8);
+}
+
+.fm-stage-disclosure {
+  margin-top: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(11, 20, 32, 0.82);
+  border: 1px solid rgba(255, 188, 102, 0.3);
+  font-size: 12px;
+  color: var(--winter-amber);
+}
+
+/* Reduced motion layout fallback for JourneyStage */
+.fm-journey-stage--reduced .fm-journey-backdrop {
+  display: none;
+}
+
+.fm-journey-stage--reduced .fm-journey-flow {
+  margin-top: 0;
+}
+
+.fm-journey-stage--reduced .fm-scene-day,
+.fm-journey-stage--reduced .fm-scene-night {
+  position: relative;
+  min-height: 85vh;
+  max-width: none;
+  background-size: cover;
+  background-position: center;
+}
+
+.fm-journey-stage--reduced .fm-scene-day > *,
+.fm-journey-stage--reduced .fm-scene-night > * {
+  max-width: 1160px;
+}
+
+/* =========================================================
+   SCENE 4 — THE CONTROL CENTRE
+   ========================================================= */
+.fm-control-centre {
+  position: relative;
+  width: 100%;
+  background-color: var(--winter-midnight);
+  overflow: hidden;
+}
+
+.fm-timber-transition {
+  position: relative;
+  height: clamp(180px, 28vh, 280px);
+  width: 100%;
+  overflow: hidden;
+}
+
+.fm-timber-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.fm-timber-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(11, 20, 32, 0.92) 0%,
+    rgba(11, 20, 32, 0.32) 48%,
+    rgba(11, 20, 32, 0.98) 100%
+  );
+}
+
+.fm-control-body {
+  position: relative;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: clamp(56px, 8vh, 96px) clamp(20px, 5vw, 48px) 64px;
+  text-align: center;
+}
+
+.fm-control-title {
+  font-size: clamp(2.4rem, 5.4vw, 4.3rem);
+}
+
+.fm-control-copy {
+  margin: 20px auto 0;
+  max-width: 580px;
+  font-size: clamp(1rem, 1.4vw, 1.12rem);
+  line-height: 1.7;
+  color: rgba(237, 244, 248, 0.82);
+}
+
+.fm-control-actions {
+  margin-top: 34px;
+  display: flex;
+  justify-content: center;
+}
+
+.fm-control-pillars {
+  margin-top: 52px;
+  padding-top: 32px;
+  border-top: 1px solid rgba(169, 196, 214, 0.16);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  text-align: left;
+}
+
+.fm-control-pillar span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--winter-mist);
+  margin-bottom: 6px;
+}
+
+.fm-control-pillar strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--winter-glacier);
+  line-height: 1.5;
+}
+
+.fm-landing-footer {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 24px clamp(20px, 5vw, 48px) 40px;
+  border-top: 1px solid rgba(169, 196, 214, 0.12);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--winter-mist);
+}
+
+/* =========================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================= */
+@media (max-width: 960px) {
+  .fm-capability-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .fm-control-pillars {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .fm-landing-wordmark span {
+    display: none;
+  }
+
+  .fm-landing-nav-cta {
+    padding: 8px 13px;
+    font-size: 12px;
+  }
+
+  .fm-entrance-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .fm-btn-primary,
+  .fm-btn-secondary {
+    width: 100%;
+  }
+
+  .fm-scene-day-inner {
+    padding: 22px 18px;
+  }
+}

@@ -1,0 +1,19 @@
+:root {
+  --winter-midnight: #0b1420;
+  --winter-navy: #1c3042;
+  --winter-glacier: #a9c4d6;
+  --winter-snow: #edf4f8;
+  --winter-amber: #ffbc66;
+  --winter-mist: #70899d;
+
+  --surface-glass: rgba(16, 29, 43, 0.82);
+  --border-frost: rgba(169, 196, 214, 0.18);
+
+  --risk-low: #67dfae;
+  --risk-medium: #ffbc66;
+  --risk-high: #ff9278;
+  --risk-critical: #ef4444;
+
+  --radius-card: 16px;
+  --blur-glass: 16px;
+}
