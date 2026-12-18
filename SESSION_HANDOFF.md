@@ -1,72 +1,53 @@
 # Session Handoff
 
 **Session Date:** 2026-12-18  
-**Current Phase:** Phase 0 — Project Initialization
+**Branch:** `pratham` (merged `main` at `8752d45`; not merged back into `main`)  
+**Current Phase:** Phase 2 — Core Risk Engine (Milestone 1: Deterministic Connection Buffer Calculator)
 
 ---
 
 ## 1. Completed in This Session
-- Inspected workspace `/Users/smritimishra/Desktop/THE F/Winterhacks /Winterhacks`.
-- Extracted `Fog_Mode_Project_Package.zip` into `docs/`.
-- Read `ARCHITECTURE.md`, `ARCHITECTURE.pdf`, `PROJECT_DETAILS.md`, `PROJECT_DETAILS.pdf`, and `README.md`.
-- Verified local tooling (`node v24.15.0`, `npm 11.12.1`, `git 2.54.0`).
-- Created persistent project-management files (`MASTER_PLAN.md`, `TASK_LEDGER.md`, `PROJECT_STATUS.md`, `SESSION_HANDOFF.md`, `DECISIONS.md`, `CHANGELOG.md`, `TROUBLESHOOTING.md`, `README.md`) and initial `docs/` references.
+- Inspected merged repository structure (`shared/src/contracts.ts`, `frontend/`, `backend/`, `tests/`, `docs/ARCHITECTURE.md`, `README.md`).
+- Implemented the deterministic connection buffer calculator in `backend/functions/risk-engine/buffer.ts` importing canonical types (`ISOTimestamp`, `JourneyLeg`, `Transfer`, `DataStatus`) directly from `shared/src/contracts.ts` without duplicating shared interfaces.
+- Re-exported buffer calculator APIs from `backend/functions/risk-engine/index.ts`.
+- Created unit test suite `tests/unit/buffer-calculator.test.ts` covering positive, tight, fractional, zero, and negative buffers, midnight/timezone rollovers, malformed/missing inputs, provenance `STALE`/`MISSING` handling, and conservative vs expected connecting train departures.
 
 ## 2. Files Created
-- `MASTER_PLAN.md`
-- `TASK_LEDGER.md`
-- `PROJECT_STATUS.md`
-- `SESSION_HANDOFF.md`
-- `DECISIONS.md`
-- `CHANGELOG.md`
-- `TROUBLESHOOTING.md`
-- `README.md`
-- `.env.example`
-- `.gitignore`
-- `docs/API_REFERENCE.md`
-- `docs/DATABASE_SCHEMA.md`
-- `docs/DEPLOYMENT_GUIDE.md`
-- Extracted docs in `docs/`: `ARCHITECTURE.md`, `ARCHITECTURE.pdf`, `PROJECT_DETAILS.md`, `PROJECT_DETAILS.pdf`
+- `backend/functions/risk-engine/buffer.ts`
+- `tests/unit/buffer-calculator.test.ts`
 
 ## 3. Files Modified
-- None (new repository).
+- `backend/functions/risk-engine/index.ts`
+- `SESSION_HANDOFF.md`
 
 ## 4. Commands Executed
-- `ls -la`, `git status`
-- `unzip -l ...` and `unzip -o ... -d docs/`
-- `node --version && npm --version && git --version`
+- `git status`, `git branch -a`, `git log -n 5 --oneline`
+- `node --test tests/unit/buffer-calculator.test.ts tests/unit/time-and-freshness.test.ts tests/unit/transfer-calculation.test.ts tests/unit/risk-engine.test.ts tests/unit/train-simulator.test.ts`
 
 ## 5. Tests Performed
-- None yet (no source code scaffolded yet).
+- Unit tests via Node.js `v26.9.0` built-in test runner (`node --test`).
 
 ## 6. Test Results
-- N/A.
+- `tests/unit/buffer-calculator.test.ts`: 5/5 tests passed.
+- Full `tests/unit/*.test.ts`: 6 suites, 30/30 tests passed, 0 failed.
 
 ## 7. Current Errors
-- None. Note: `aws` and `sam` CLIs returned `operation not permitted` / not installed in sandbox.
+- None. Note: pre-merge `backend/shared/types.ts` (from commit `a50bc9b`) still contains earlier domain definitions created before `shared/src/contracts.ts` merged from `main`; it will be reconciled/deduplicated in the next Phase 2 risk-engine integration step.
 
 ## 8. Remaining Work
-- Complete Phase 0.3–0.8: scaffold directories, initialize React + TypeScript + Vite + Tailwind in `frontend/`, verify `npm run build`, create initial Git commit, then proceed to Phase 1.
+- **Phase 2 (Next):** Align risk classification (`SAFE`, `WATCH`, `HIGH_RISK`, `MISSED`, `UNKNOWN`), explainable risk assessment, and missing/stale data handling directly with `shared/src/contracts.ts` and remove duplicate pre-merge interfaces.
+- **Phase 3:** Align deterministic train simulator with `shared/src/contracts.ts` (`DataProvenance`, `JourneyLeg`, `Journey`, `DataStatus`) covering all 7 scenarios.
+- **Phase 4:** Implement Recovery Engine (alternative connection identification, feasibility checks, extra waiting-time calculations, ranking, and explanations) returning `RecoveryOption[]`.
+- **Phase 5 & Docs:** Complete unit tests and backend usage/example README.
 
 ## 9. Exact Next Task
-- Scaffold `frontend/` with Vite (`react-ts`), Tailwind CSS, Lucide icons, and Recharts, and verify the production build passes.
+- Implement and test the Phase 2 risk classification (`SAFE`, `WATCH`, `HIGH_RISK`, `MISSED`, `UNKNOWN`), explainable risk assessment, and missing/stale data handling wired to `calculateTransferBuffer` and `shared/src/contracts.ts`.
 
 ## 10. Exact Commands Needed to Resume
-```zsh
-cd "/Users/smritimishra/Desktop/THE F/Winterhacks /Winterhacks"
+```powershell
 git status
+node --test tests/unit/buffer-calculator.test.ts
 ```
 
 ## 11. Manual Actions Required
-- None right now. (AWS credentials/SAM CLI will be needed in Phase 9 for live AWS deployment.)
-
----
-
-# EXACT NEXT ACTION
-
-1. Open `/Users/smritimishra/Desktop/THE F/Winterhacks /Winterhacks`.
-2. Scaffold the repository directories (`backend/`, `infrastructure/`, `tests/`) and initialize `frontend/` using Vite (`react-ts`) + Tailwind CSS + `lucide-react` + `recharts`.
-3. Create a clean starter `frontend/src/App.tsx` showing the Fog Mode Phase 0 placeholder shell.
-4. Run `cd frontend && npm install && npm run build`.
-5. Verify the Vite build completes with exit code `0` and produces `frontend/dist/`.
-6. Update `TASK_LEDGER.md`, `PROJECT_STATUS.md`, `SESSION_HANDOFF.md`, and `CHANGELOG.md`, then commit the Phase 0 milestone to Git.
+- None. Do not merge `pratham` into `main` until all Phase 2–5 deliverables are verified.
