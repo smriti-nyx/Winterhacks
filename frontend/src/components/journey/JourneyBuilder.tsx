@@ -1,97 +1,8 @@
 import { useState } from 'react'
 import { Plus, TrainFront, Trash2, X } from 'lucide-react'
-import type { JourneyLeg } from '../../../../shared/src/contracts'
+import { buildCreateJourneyPayload, validateJourney, type DraftLeg } from './journeyDraft'
+import { createJourney } from '../../services/journeyApi'
 import './JourneyBuilder.css'
-
-type DraftLeg = Pick<
-    JourneyLeg,
-    'legId' | 'trainNumber' | 'originStation' | 'destinationStation'
-> & {
-    departureLocal: string
-    arrivalLocal: string
-    minimumTransferMinutes: string
-}
-function toUTC(value: string): string | null {
-    if (!value) return null
-
-    const date = new Date(`${value}:00+05:30`)
-
-    if (!Number.isFinite(date.getTime())) {
-        return null
-    }
-
-    return date.toISOString()
-}
-
-function validateJourney(legs: DraftLeg[]): string[] {
-    const errors: string[] = []
-
-    legs.forEach((leg, index) => {
-        const label = `Train ${index + 1}`
-
-        const origin = leg.originStation.trim().toUpperCase()
-        const destination =
-            leg.destinationStation.trim().toUpperCase()
-
-        const departure = toUTC(leg.departureLocal)
-        const arrival = toUTC(leg.arrivalLocal)
-
-        if (!leg.trainNumber.trim() || !origin || !destination) {
-            errors.push(`${label}: Complete all required fields.`)
-        }
-
-        if (origin && origin === destination) {
-            errors.push(
-                `${label}: Origin and destination cannot be the same.`,
-            )
-        }
-
-        if (!departure || !arrival) {
-            errors.push(`${label}: Enter valid dates and times.`)
-        } else if (arrival <= departure) {
-            errors.push(
-                `${label}: Arrival must be after departure.`,
-            )
-        }
-
-        if (index > 0) {
-            const previous = legs[index - 1]
-
-            if (
-                previous.destinationStation.trim().toUpperCase()
-                !== origin
-            ) {
-                errors.push(
-                    `${label}: Origin must match the previous train's destination.`,
-                )
-            }
-
-            const previousArrival = toUTC(previous.arrivalLocal)
-
-            if (
-                departure &&
-                previousArrival &&
-                departure < previousArrival
-            ) {
-                errors.push(
-                    `${label}: Connecting train departs before the previous train arrives.`,
-                )
-            }
-
-            const minimum = Number(leg.minimumTransferMinutes)
-
-            if (
-                leg.minimumTransferMinutes.trim() === '' ||
-                !Number.isInteger(minimum) ||
-                minimum < 0
-            ) {
-                errors.push(`${label}: Invalid minimum transfer time.`)
-            }
-        }
-    })
-
-    return errors
-}
 
 function createLeg(): DraftLeg {
     return {
@@ -119,6 +30,26 @@ export default function JourneyBuilder({
 
     const [reviewing, setReviewing] = useState(false)
     const [validationErrors, setValidationErrors] = useState<string[]>([])
+    const [submitting, setSubmitting] = useState(false)
+    const [requestError, setRequestError] = useState('')
+    const [createdId, setCreatedId] = useState<string | null>(null)
+
+    async function submitJourney() {
+        const nextErrors = validateJourney(legs)
+        setValidationErrors(nextErrors)
+        if (nextErrors.length > 0 || submitting || createdId) return
+
+        setSubmitting(true)
+        setRequestError('')
+        try {
+            const result = await createJourney(buildCreateJourneyPayload(legs))
+            setCreatedId(result.journeyId)
+        } catch (error) {
+            setRequestError(error instanceof Error ? error.message : 'Journey creation failed.')
+        } finally {
+            setSubmitting(false)
+        }
+    }
 
     function updateLeg(
         id: string,
@@ -127,6 +58,8 @@ export default function JourneyBuilder({
     ) {
         setReviewing(false)
         setValidationErrors([])
+        setRequestError('')
+        setCreatedId(null)
         setLegs(previous =>
             previous.map(leg =>
                 leg.legId === id
@@ -139,12 +72,16 @@ export default function JourneyBuilder({
     function addLeg() {
         setReviewing(false)
         setValidationErrors([])
-        setLegs(previous => [...previous, createLeg()])
+        setRequestError('')
+        setCreatedId(null)
+        setLegs(previous => previous.length < 10 ? [...previous, createLeg()] : previous)
     }
 
     function removeLeg(id: string) {
         setReviewing(false)
         setValidationErrors([])
+        setRequestError('')
+        setCreatedId(null)
         setLegs(previous =>
             previous.length > 1
                 ? previous.filter(leg => leg.legId !== id)
@@ -163,6 +100,7 @@ export default function JourneyBuilder({
                 <button
                     type="button"
                     onClick={onClose}
+                    disabled={submitting}
                     aria-label="Close journey builder"
                     className="jb-icon-button"
                 >
@@ -179,8 +117,8 @@ export default function JourneyBuilder({
                     setValidationErrors(nextErrors)
                     setReviewing(nextErrors.length === 0)
                 }}
-
             >
+                <fieldset disabled={submitting} className="min-w-0 border-0 p-0 m-0">
                 {legs.map((leg, index) => (
                     <div key={leg.legId}>
 
@@ -190,6 +128,7 @@ export default function JourneyBuilder({
                                 <input
                                     type="number"
                                     min="0"
+                                    max="240"
                                     value={leg.minimumTransferMinutes}
                                     required
                                     onChange={event =>
@@ -313,6 +252,7 @@ export default function JourneyBuilder({
                         type="button"
                         className="jb-secondary"
                         onClick={addLeg}
+                        disabled={legs.length >= 10}
                     >
                         <Plus size={18} />
                         Add another train
@@ -347,11 +287,26 @@ export default function JourneyBuilder({
                         ))}
 
                         <small>
-                            Draft validated locally. Backend connection monitoring
-                            and persistence are not yet connected.
+                            Draft validated locally. Demo creation does not assess connection risk yet.
+                            Use sample itineraries only.
                         </small>
+                        <div className="jb-actions">
+                            <button
+                                type="button"
+                                className="jb-primary"
+                                onClick={() => void submitJourney()}
+                                disabled={submitting || createdId !== null}
+                            >
+                                {submitting ? 'Creating journey…' : createdId ? 'Journey created' : 'Create demo journey'}
+                            </button>
+                        </div>
+                        {createdId && (
+                            <p role="status">Backend journey ID: {createdId}. Risk assessment pending.</p>
+                        )}
+                        {requestError && <p className="jb-errors" role="alert">{requestError}</p>}
                     </section>
                 )}
+                </fieldset>
             </form>
         </section>
     )
