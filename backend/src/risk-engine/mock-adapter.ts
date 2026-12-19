@@ -146,9 +146,12 @@ export class MockRiskEngineAdapter implements RiskEnginePort {
     });
 
     const overallStatus = worstStatus(journey.legs);
+    if (journey.legs.length > 1 && journey.transfers.length < journey.legs.length - 1) {
+      overallRisk = maxRisk(overallRisk, "HIGH");
+    }
     if (journey.transfers.length === 0) {
-      if (overallStatus === "MISSING") overallRisk = "HIGH";
-      else if (overallStatus === "STALE") overallRisk = "MEDIUM";
+      if (overallStatus === "MISSING") overallRisk = maxRisk(overallRisk, "HIGH");
+      else if (overallStatus === "STALE") overallRisk = maxRisk(overallRisk, "MEDIUM");
     }
 
     const confidence =

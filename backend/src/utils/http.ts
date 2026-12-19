@@ -1,7 +1,9 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from "aws-lambda";
 import type { ApiErrorResponse } from "@winterhacks/shared/contracts";
-import { AppError, ValidationError } from "./errors.js";
+import { AppError, PayloadTooLargeError, ValidationError } from "./errors.js";
 import type { Logger } from "./logger.js";
+
+export const DEFAULT_MAX_BODY_BYTES = 100 * 1024;
 
 export function buildCorsHeaders(allowedOrigin: string): Record<string, string> {
   return {
@@ -58,16 +60,25 @@ export function errorResponse(
   return jsonResponse(500, payload, allowedOrigin);
 }
 
-export function parseJsonBody(event: APIGatewayProxyEvent): unknown {
+export function parseJsonBody(
+  event: APIGatewayProxyEvent,
+  maxBytes = DEFAULT_MAX_BODY_BYTES
+): unknown {
   if (!event.body) {
     return {};
   }
-  const rawBody = event.isBase64Encoded
-    ? Buffer.from(event.body, "base64").toString("utf-8")
-    : event.body;
+  const rawBytes = event.isBase64Encoded
+    ? Buffer.from(event.body, "base64")
+    : Buffer.from(event.body, "utf-8");
+
+  if (rawBytes.byteLength > maxBytes) {
+    throw new PayloadTooLargeError(
+      `Request body (${rawBytes.byteLength} bytes) exceeds limit (${maxBytes} bytes).`
+    );
+  }
 
   try {
-    return JSON.parse(rawBody);
+    return JSON.parse(rawBytes.toString("utf-8"));
   } catch {
     throw new ValidationError("Request body must be valid JSON.");
   }
@@ -81,5 +92,9 @@ export function getRequiredPathParam(
   if (!raw || raw.trim().length === 0) {
     throw new ValidationError(`Missing required path parameter: ${name}`);
   }
-  return decodeURIComponent(raw).trim();
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    throw new ValidationError(`Malformed URL encoding in path parameter: ${name}`);
+  }
 }

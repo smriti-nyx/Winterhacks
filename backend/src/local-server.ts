@@ -7,7 +7,9 @@ import { createCreateJourneyHandler } from "./handlers/create-journey.js";
 import { createGetJourneyHandler } from "./handlers/get-journey.js";
 import { createGetRecoveryHandler } from "./handlers/get-recovery.js";
 import { createHealthHandler } from "./handlers/health.js";
-import { buildCorsHeaders } from "./utils/http.js";
+import { LOCAL_DEV_USER_ID } from "./utils/auth.js";
+import { PayloadTooLargeError } from "./utils/errors.js";
+import { buildCorsHeaders, errorResponse } from "./utils/http.js";
 
 function toApiGatewayEvent(
   req: http.IncomingMessage,
@@ -83,12 +85,36 @@ function sendResult(res: http.ServerResponse, result: APIGatewayProxyResult): vo
   res.end(result.body);
 }
 
-async function readBody(req: http.IncomingMessage): Promise<string> {
+async function readBody(req: http.IncomingMessage, maxBytes: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf-8")));
-    req.on("error", reject);
+    let totalBytes = 0;
+    let aborted = false;
+
+    req.on("data", (chunk: Buffer) => {
+      if (aborted) return;
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxBytes) {
+        aborted = true;
+        chunks.length = 0;
+        req.resume();
+        reject(
+          new PayloadTooLargeError(
+            `Request body exceeds maximum allowed size (${maxBytes} bytes).`
+          )
+        );
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (!aborted) {
+        resolve(Buffer.concat(chunks).toString("utf-8"));
+      }
+    });
+    req.on("error", (err) => {
+      if (!aborted) reject(err);
+    });
   });
 }
 
@@ -97,52 +123,57 @@ async function startServer(): Promise<void> {
     ...process.env,
     PERSISTENCE_MODE: process.env.PERSISTENCE_MODE ?? "memory",
     TRAIN_DATA_PROVIDER: process.env.TRAIN_DATA_PROVIDER ?? "simulator",
-    NOTIFICATION_MODE: process.env.NOTIFICATION_MODE ?? "local"
+    NOTIFICATION_MODE: process.env.NOTIFICATION_MODE ?? "local",
+    AUTH_MODE: process.env.AUTH_MODE ?? "local"
   });
 
   const container = createContainer({ config });
 
-  // Seed a repeatable demo journey matching the Fog Mode storyline.
-  await container.services.journeys.createJourney({
-    journeyId: "demo-journey-01",
-    userId: "demo-user",
-    status: "active",
-    scenario: "delayed_incoming",
-    notificationPreferences: {
-      snsEnabled: true,
-      minRiskLevel: "HIGH"
-    },
-    legs: [
-      {
-        legId: "leg-1",
-        trainNumber: "12301",
-        trainName: "Howrah Rajdhani (Demo)",
-        originStation: "CNB",
-        destinationStation: "NDLS",
-        scheduledDeparture: "2026-12-18T17:15:00Z",
-        scheduledArrival: "2026-12-18T20:20:00Z"
+  // Generate demo journey timestamps dynamically relative to now so it stays active.
+  const baseMs = Date.now();
+  const relIso = (offsetMinutes: number) => new Date(baseMs + offsetMinutes * 60_000).toISOString();
+
+  await container.services.journeys.createJourney(
+    {
+      journeyId: "demo-journey-01",
+      status: "active",
+      scenario: "delayed_incoming",
+      notificationPreferences: {
+        snsEnabled: true,
+        minRiskLevel: "HIGH"
       },
-      {
-        legId: "leg-2",
-        trainNumber: "12004",
-        trainName: "Shatabdi Express (Demo)",
-        originStation: "NDLS",
-        destinationStation: "CDG",
-        scheduledDeparture: "2026-12-18T20:50:00Z",
-        scheduledArrival: "2026-12-18T23:55:00Z"
-      }
-    ],
-    transfers: [
-      {
-        transferId: "transfer-01",
-        stationCode: "NDLS",
-        fromLegId: "leg-1",
-        toLegId: "leg-2",
-        scheduledBufferMinutes: 30,
-        minimumRequiredMinutes: 15
-      }
-    ]
-  });
+      legs: [
+        {
+          legId: "leg-1",
+          trainNumber: "12301",
+          trainName: "Howrah Rajdhani (Demo)",
+          originStation: "CNB",
+          destinationStation: "NDLS",
+          scheduledDeparture: relIso(-90),
+          scheduledArrival: relIso(90)
+        },
+        {
+          legId: "leg-2",
+          trainNumber: "12004",
+          trainName: "Shatabdi Express (Demo)",
+          originStation: "NDLS",
+          destinationStation: "CDG",
+          scheduledDeparture: relIso(120),
+          scheduledArrival: relIso(305)
+        }
+      ],
+      transfers: [
+        {
+          transferId: "transfer-01",
+          stationCode: "NDLS",
+          fromLegId: "leg-1",
+          toLegId: "leg-2",
+          minimumRequiredMinutes: 15
+        }
+      ]
+    },
+    LOCAL_DEV_USER_ID
+  );
 
   const healthHandler = createHealthHandler(container);
   const createJourneyHandler = createCreateJourneyHandler(container);
@@ -161,7 +192,13 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const body = await readBody(req);
+    let body: string;
+    try {
+      body = await readBody(req, config.maxRequestBodyBytes);
+    } catch (error) {
+      sendResult(res, errorResponse(error, config.allowedOrigin, container.logger));
+      return;
+    }
 
     if (method === "GET" && pathname === "/health") {
       sendResult(res, await healthHandler(toApiGatewayEvent(req, body, null)));
@@ -210,12 +247,13 @@ async function startServer(): Promise<void> {
     );
   });
 
-  server.listen(config.port, () => {
+  server.listen(config.port, config.host, () => {
     container.logger.info("Fog Mode local backend server started", {
-      url: `http://localhost:${config.port}`,
+      url: `http://${config.host}:${config.port}`,
       persistenceMode: config.persistenceMode,
       trainDataProvider: config.trainDataProvider,
       notificationMode: config.notificationMode,
+      authMode: config.authMode,
       seededJourneyId: "demo-journey-01"
     });
   });

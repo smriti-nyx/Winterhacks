@@ -71,7 +71,7 @@ describe("Monitoring, duplicate alert prevention, and SNS notifications", () => 
           minimumRequiredMinutes: 15
         }
       ]
-    });
+    }, "u1");
 
     // Draft journey must NOT be reassessed by scheduled monitor.
     await container.services.journeys.createJourney({
@@ -91,7 +91,7 @@ describe("Monitoring, duplicate alert prevention, and SNS notifications", () => 
         }
       ],
       transfers: []
-    });
+    }, "u1");
 
     // Initial assessment transitions NONE -> HIGH and triggers 1 alert.
     const first = await container.services.assessments.assessJourney("mon-1");
@@ -123,12 +123,17 @@ describe("Monitoring, duplicate alert prevention, and SNS notifications", () => 
     expect(publisher.published).toHaveLength(2);
   });
 
-  it("DynamoAlertRepository enforces atomic deduplication via ConditionalCheckFailedException", async () => {
+  it("DynamoAlertRepository enforces atomic deduplication via TransactWriteCommand", async () => {
     const send = vi
       .fn()
-      .mockResolvedValueOnce({}) // first dedup marker put succeeds
-      .mockResolvedValueOnce({}) // first alert put succeeds
-      .mockRejectedValueOnce(Object.assign(new Error("exists"), { name: "ConditionalCheckFailedException" }));
+      .mockResolvedValueOnce({}) // first atomic transaction succeeds
+      .mockRejectedValueOnce(
+        Object.assign(new Error("tx canceled"), {
+          name: "TransactionCanceledException",
+          CancellationReasons: [{ Code: "ConditionalCheckFailed" }, { Code: "None" }]
+        })
+      )
+      .mockResolvedValueOnce({ Item: undefined }); // dedup marker lookup
 
     const fakeDocClient = { send } as unknown as DynamoDBDocumentClient;
     const repo = new DynamoAlertRepository(fakeDocClient, "FogModeAlerts-dev");
@@ -138,7 +143,7 @@ describe("Monitoring, duplicate alert prevention, and SNS notifications", () => 
       alertSortKey: "ALERT#2026-12-18T18:00:00Z#alt-1",
       alertId: "alt-1",
       deduplicationKey: "j-1:NONE->HIGH:w100",
-      deliveryStatus: "SENT" as const,
+      deliveryStatus: "PENDING" as const,
       createdAt: "2026-12-18T18:00:00Z",
       alert: {
         alertId: "alt-1",
@@ -151,8 +156,8 @@ describe("Monitoring, duplicate alert prevention, and SNS notifications", () => 
       }
     };
 
-    expect(await repo.saveIfNotDuplicate(record)).toBe(true);
-    expect(await repo.saveIfNotDuplicate(record)).toBe(false);
+    expect((await repo.saveIfNotDuplicate(record)).created).toBe(true);
+    expect((await repo.saveIfNotDuplicate(record)).created).toBe(false);
     expect(send).toHaveBeenCalledTimes(3);
   });
 

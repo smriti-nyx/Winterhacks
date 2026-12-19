@@ -130,9 +130,15 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
     assessments,
     alertService,
     recoveryService,
+    config.simulatorScenario,
     now
   );
-  const monitorService = new MonitorService(journeyService, assessmentService, logger);
+  const monitorService = new MonitorService(journeyService, assessmentService, logger, {
+    maxBatchSize: config.monitorMaxBatchSize,
+    timeBudgetMs: config.monitorTimeBudgetMs,
+    expiryGraceMinutes: config.journeyExpiryGraceMinutes,
+    now
+  });
 
   return {
     config,

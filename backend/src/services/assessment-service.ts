@@ -13,14 +13,21 @@ import {
 import type { RiskAssessmentRepository } from "../repositories/interfaces.js";
 import type { RiskEnginePort } from "../risk-engine/port.js";
 import type { AlertService } from "./alert-service.js";
-import type { JourneyService } from "./journey-service.js";
+import { computeScheduledBufferMinutes, type JourneyService } from "./journey-service.js";
 import type { RecoveryService } from "./recovery-service.js";
 
 export interface AssessOptions {
   overrideJourney?: Journey;
   scenario?: string;
   forceRefresh?: boolean;
+  requesterUserId?: string;
 }
+
+const INCOMING_DELAY_SCENARIOS = new Set([
+  "delayed_incoming",
+  "sudden_delay",
+  "missed_connection"
+]);
 
 export class AssessmentService {
   constructor(
@@ -30,6 +37,7 @@ export class AssessmentService {
     private readonly assessments: RiskAssessmentRepository,
     private readonly alertService: AlertService,
     private readonly recoveryService: RecoveryService,
+    private readonly defaultScenario?: string,
     private readonly now: () => Date = () => new Date()
   ) {}
 
@@ -37,32 +45,35 @@ export class AssessmentService {
     journeyId: string,
     options: AssessOptions = {}
   ): Promise<AssessJourneyResponse> {
-    const existingRecord = await this.journeyService.getJourneyRecord(journeyId);
+    const existingRecord = await this.journeyService.getJourneyRecord(
+      journeyId,
+      options.requesterUserId
+    );
     const baseJourney: Journey = options.overrideJourney
       ? { ...options.overrideJourney, journeyId }
       : existingRecord.journey;
-    const scenario = options.scenario ?? existingRecord.scenario;
 
-    const updatedLegs = await this.enrichLegs(baseJourney.legs, scenario, options.forceRefresh);
-    const updatedAt = this.now().toISOString();
+    // Resolve scenario BEFORE enriching legs so incoming-delay scenarios delay only leg 0.
+    const effectiveScenario = this.provider.isSimulated
+      ? (options.scenario ?? existingRecord.scenario ?? this.defaultScenario)
+      : options.scenario;
 
-    const provisionalJourney: Journey = {
-      ...baseJourney,
-      legs: updatedLegs,
-      updatedAt
-    };
-
-    const previousRecord = await this.assessments.getLatestByJourneyId(journeyId);
-    const assessment = await this.riskEngine.assessJourney(provisionalJourney);
-
-    const riskByTransfer = new Map(
-      assessment.transferRisks.map((risk) => [risk.transferId, risk])
+    const updatedLegs = await this.enrichLegs(
+      baseJourney.legs,
+      effectiveScenario,
+      options.forceRefresh
     );
+    const updatedAt = this.now().toISOString();
     const legMap = new Map(updatedLegs.map((leg) => [leg.legId, leg]));
 
-    const updatedTransfers: Transfer[] = baseJourney.transfers.map((transfer) => {
+    // Calculate updated transfer buffers BEFORE invoking the risk engine.
+    const transfersWithBuffers: Transfer[] = baseJourney.transfers.map((transfer) => {
       const fromLeg = legMap.get(transfer.fromLegId);
       const toLeg = legMap.get(transfer.toLegId);
+      const scheduledBufferMinutes =
+        fromLeg && toLeg
+          ? computeScheduledBufferMinutes(fromLeg, toLeg)
+          : transfer.scheduledBufferMinutes;
       const effectiveBufferMinutes =
         fromLeg?.expectedArrival && toLeg
           ? Math.round(
@@ -74,10 +85,29 @@ export class AssessmentService {
 
       return {
         ...transfer,
-        effectiveBufferMinutes,
-        riskLevel: riskByTransfer.get(transfer.transferId)?.riskLevel ?? transfer.riskLevel
+        scheduledBufferMinutes,
+        effectiveBufferMinutes
       };
     });
+
+    const provisionalJourney: Journey = {
+      ...baseJourney,
+      legs: updatedLegs,
+      transfers: transfersWithBuffers,
+      updatedAt
+    };
+
+    const previousRecord = await this.assessments.getLatestByJourneyId(journeyId);
+    const assessment = await this.riskEngine.assessJourney(provisionalJourney);
+
+    const riskByTransfer = new Map(
+      assessment.transferRisks.map((risk) => [risk.transferId, risk])
+    );
+
+    const updatedTransfers: Transfer[] = transfersWithBuffers.map((transfer) => ({
+      ...transfer,
+      riskLevel: riskByTransfer.get(transfer.transferId)?.riskLevel ?? transfer.riskLevel
+    }));
 
     const refreshedJourney: Journey = {
       ...provisionalJourney,
@@ -87,7 +117,7 @@ export class AssessmentService {
     const updatedRecord: JourneyRecord = {
       ...existingRecord,
       journey: refreshedJourney,
-      scenario,
+      scenario: this.provider.isSimulated ? effectiveScenario : existingRecord.scenario,
       updatedAt
     };
     await this.journeyService.saveJourney(updatedRecord);
@@ -114,7 +144,7 @@ export class AssessmentService {
       assessment.overallRisk === "CRITICAL";
 
     const recoveryOptions = shouldFetchRecovery
-      ? await this.recoveryService.findOptions(refreshedJourney, assessment, scenario)
+      ? await this.recoveryService.findOptions(refreshedJourney, assessment, effectiveScenario)
       : [];
 
     return {
@@ -131,16 +161,10 @@ export class AssessmentService {
   ): Promise<JourneyLeg[]> {
     return Promise.all(
       legs.map(async (leg, index) => {
-        // Apply delay scenario primarily to the incoming leg so downstream connections
-        // stay on schedule and demonstrate threatened-connection math clearly.
         const legScenario =
-          index === 0
-            ? scenario
-            : scenario === "delayed_incoming" ||
-                scenario === "sudden_delay" ||
-                scenario === "missed_connection"
-              ? "on_time"
-              : scenario;
+          this.provider.isSimulated && index > 0 && scenario && INCOMING_DELAY_SCENARIOS.has(scenario)
+            ? "on_time"
+            : scenario;
 
         const update = await this.provider.getTrainStatus({
           trainNumber: leg.trainNumber,

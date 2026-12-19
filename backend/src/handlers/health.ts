@@ -13,7 +13,13 @@ export function createHealthHandler(container: AppContainer) {
         persistenceMode: container.config.persistenceMode,
         trainDataProvider: container.config.trainDataProvider,
         notificationMode: container.config.notificationMode,
-        riskEngine: container.riskEngine.engineKind
+        authMode: container.config.authMode,
+        riskEngine: container.riskEngine.engineKind,
+        connectivityVerified: false,
+        checks: {
+          dynamodb: container.config.persistenceMode === "dynamodb" ? "not_checked" : "not_applicable",
+          sns: container.config.notificationMode === "sns" ? "not_checked" : "not_applicable"
+        }
       };
       return jsonResponse(200, payload, container.config.allowedOrigin);
     } catch (error) {

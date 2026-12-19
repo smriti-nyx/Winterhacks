@@ -1,4 +1,9 @@
 import type { JourneyLeg } from "@winterhacks/shared/contracts";
+import {
+  VALID_SIMULATOR_SCENARIOS,
+  type SimulatorScenarioName
+} from "../config/env.js";
+import { ValidationError } from "../utils/errors.js";
 import type {
   AlternativeQuery,
   TrainDataProvider,
@@ -6,13 +11,7 @@ import type {
   TrainStatusUpdate
 } from "./interfaces.js";
 
-export type SimulatorScenario =
-  | "on_time"
-  | "delayed_incoming"
-  | "sudden_delay"
-  | "missed_connection"
-  | "stale_data"
-  | "missing_data";
+export type SimulatorScenario = SimulatorScenarioName;
 
 interface ScenarioBehavior {
   delayMinutes: number | null;
@@ -64,11 +63,13 @@ function addMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString();
 }
 
-function resolveScenario(input?: string): SimulatorScenario {
-  if (input && input in SCENARIO_MAP) {
+function resolveScenario(input: string): SimulatorScenario {
+  if ((VALID_SIMULATOR_SCENARIOS as readonly string[]).includes(input)) {
     return input as SimulatorScenario;
   }
-  return "delayed_incoming";
+  throw new ValidationError(
+    `Unsupported simulator scenario: "${input}". Valid scenarios: ${VALID_SIMULATOR_SCENARIOS.join(", ")}.`
+  );
 }
 
 /**
@@ -78,11 +79,14 @@ function resolveScenario(input?: string): SimulatorScenario {
 export class SimulatedTrainDataProvider implements TrainDataProvider {
   public readonly providerName = "fog-mode-simulator";
   public readonly isSimulated = true;
+  public readonly defaultScenario: SimulatorScenario;
 
   constructor(
-    private readonly defaultScenario: string = "delayed_incoming",
+    defaultScenario: string = "delayed_incoming",
     private readonly now: () => Date = () => new Date()
-  ) {}
+  ) {
+    this.defaultScenario = resolveScenario(defaultScenario);
+  }
 
   async getTrainStatus(query: TrainStatusQuery): Promise<TrainStatusUpdate> {
     const scenario = resolveScenario(query.scenario ?? this.defaultScenario);
@@ -129,7 +133,13 @@ export class SimulatedTrainDataProvider implements TrainDataProvider {
     const fetchedAt = this.now().toISOString();
     const baseDep = Date.parse(query.earliestDeparture);
 
-    const options: Array<{ suffix: string; trainName: string; waitMinutes: number; durationMinutes: number; delayMinutes: number }> = [
+    const options: Array<{
+      suffix: string;
+      trainName: string;
+      waitMinutes: number;
+      durationMinutes: number;
+      delayMinutes: number;
+    }> = [
       { suffix: "A", trainName: "Fog Mode Relief Express (Simulated)", waitMinutes: 25, durationMinutes: 165, delayMinutes: 0 },
       { suffix: "B", trainName: "Northern Corridor Special (Simulated)", waitMinutes: 55, durationMinutes: 150, delayMinutes: 5 },
       { suffix: "C", trainName: "Night Intercity Backup (Simulated)", waitMinutes: 110, durationMinutes: 145, delayMinutes: 0 }

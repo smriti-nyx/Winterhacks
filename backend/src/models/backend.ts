@@ -37,6 +37,8 @@ export interface JourneyRecord {
   };
   /** Optional demo scenario tag used strictly by the simulated train-data provider. */
   scenario?: string;
+  /** Timestamp when scheduled monitoring last attempted this journey (used for fair batch ordering). */
+  lastMonitoredAt?: ISOTimestamp;
   createdAt: ISOTimestamp;
   updatedAt: ISOTimestamp;
 }
@@ -70,11 +72,17 @@ export interface RiskAssessmentRecord {
   assessment: RiskAssessment;
 }
 
-export type AlertDeliveryStatus = "SENT" | "LOGGED_LOCAL" | "FAILED" | "SKIPPED_DUPLICATE";
+export type AlertDeliveryStatus =
+  | "PENDING"
+  | "SENDING"
+  | "SENT"
+  | "LOGGED_LOCAL"
+  | "FAILED"
+  | "SKIPPED_DUPLICATE";
 
 /**
  * Persistence record for the Alerts table.
- * PK: journeyId, SK: alertSortKey (`${createdAt}#${alertId}`).
+ * PK: journeyId, SK: alertSortKey (`ALERT#${createdAt}#${alertId}`).
  */
 export interface AlertRecord {
   journeyId: string;
@@ -82,6 +90,10 @@ export interface AlertRecord {
   alertId: string;
   deduplicationKey: string;
   deliveryStatus: AlertDeliveryStatus;
+  deliveryAttempts?: number;
+  leaseToken?: string;
+  leaseExpiresAt?: ISOTimestamp;
+  lastError?: string;
   alert: Alert;
   createdAt: ISOTimestamp;
 }
@@ -102,5 +114,11 @@ export interface HealthResponse {
   persistenceMode: "dynamodb" | "memory";
   trainDataProvider: "simulator" | "live";
   notificationMode: "sns" | "local";
+  authMode: "required" | "local";
   riskEngine: "mock-adapter" | "external";
+  connectivityVerified: false;
+  checks: {
+    dynamodb: "not_checked" | "not_applicable";
+    sns: "not_checked" | "not_applicable";
+  };
 }

@@ -43,6 +43,30 @@ export function buildTrainKey(serviceDate: string, trainNumber: string): string 
   return `${serviceDate}#${trainNumber}`;
 }
 
+/**
+ * Isolated cache key preventing collisions across provider mode (simulated vs live),
+ * stations, schedules, and simulation scenarios.
+ */
+export function buildCacheKey(
+  query: TrainStatusQuery,
+  providerName: string,
+  isSimulated: boolean
+): string {
+  const mode = isSimulated ? "sim" : "live";
+  const scenario = isSimulated ? (query.scenario ?? "default") : "live";
+  return [
+    mode,
+    providerName,
+    query.serviceDate,
+    query.trainNumber.trim().toUpperCase(),
+    query.originStation.trim().toUpperCase(),
+    query.destinationStation.trim().toUpperCase(),
+    query.scheduledDeparture,
+    query.scheduledArrival,
+    scenario
+  ].join("#");
+}
+
 export function extractServiceDate(isoTimestamp: string): string {
   return new Date(isoTimestamp).toISOString().slice(0, 10);
 }

@@ -2,8 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Fog Mode AWS Backend (Hackathon MVP, Free Tier-conscious).
-  Provisions API Gateway REST API, Lambda handlers, 4 PAY_PER_REQUEST DynamoDB tables,
-  EventBridge scheduled monitoring rule, SNS alerts topic, and CloudWatch log groups.
+  Provisions API Gateway REST API, Lambda handlers (CommonJS .cjs bundles),
+  4 PAY_PER_REQUEST DynamoDB tables, configurable EventBridge monitoring (disabled by default),
+  SNS alerts topic, and CloudWatch log groups.
+  Does NOT provision Cognito; pass CognitoUserPoolArn to enable the REST API authorizer.
 
 Parameters:
   Environment:
@@ -16,6 +18,11 @@ Parameters:
     Type: String
     Default: "http://localhost:5173"
     Description: Allowed CORS origin for the frontend (set to Amplify Hosting URL in prod).
+  CognitoUserPoolArn:
+    Type: String
+    Description: >
+      Required existing Amazon Cognito User Pool ARN for API Gateway authorizer.
+      Does NOT provision Cognito. Cloud handlers also enforce AUTH_MODE=required and fail closed (401).
   TrainDataProvider:
     Type: String
     Default: simulator
@@ -28,10 +35,26 @@ Parameters:
   AlertDedupWindowMinutes:
     Type: Number
     Default: 30
+  MonitorEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Enable or disable scheduled EventBridge monitoring (kept false initially for deployment prep).
   MonitorScheduleExpression:
     Type: String
     Default: "rate(15 minutes)"
     Description: EventBridge polling cadence for active journeys. Keep conservative for Free Tier.
+  MonitorMaxBatchSize:
+    Type: Number
+    Default: 25
+  MonitorTimeBudgetMs:
+    Type: Number
+    Default: 45000
+  JourneyExpiryGraceMinutes:
+    Type: Number
+    Default: 60
   AlertEmail:
     Type: String
     Default: ""
@@ -39,6 +62,7 @@ Parameters:
 
 Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  IsMonitorEnabled: !Equals [!Ref MonitorEnabled, "true"]
 
 Globals:
   Function:
@@ -52,11 +76,15 @@ Globals:
       Variables:
         NODE_ENV: !Ref Environment
         PERSISTENCE_MODE: dynamodb
+        AUTH_MODE: required
         TRAIN_DATA_PROVIDER: !Ref TrainDataProvider
         NOTIFICATION_MODE: sns
         USE_CACHED_PROVIDER: "true"
         STALE_DATA_THRESHOLD_MINUTES: !Ref StaleDataThresholdMinutes
         ALERT_DEDUP_WINDOW_MINUTES: !Ref AlertDedupWindowMinutes
+        MONITOR_MAX_BATCH_SIZE: !Ref MonitorMaxBatchSize
+        MONITOR_TIME_BUDGET_MS: !Ref MonitorTimeBudgetMs
+        JOURNEY_EXPIRY_GRACE_MINUTES: !Ref JourneyExpiryGraceMinutes
         ALLOWED_ORIGIN: !Ref AllowedOrigin
         JOURNEYS_TABLE: !Ref JourneysTable
         TRAIN_SNAPSHOTS_TABLE: !Ref TrainSnapshotsTable
@@ -78,6 +106,14 @@ Resources:
         AllowHeaders: "'Content-Type,Authorization,X-Request-Id'"
         AllowOrigin: !Sub "'${AllowedOrigin}'"
       TracingEnabled: false
+      Auth:
+        DefaultAuthorizer: FogModeCognitoAuthorizer
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          FogModeCognitoAuthorizer:
+            UserPoolArn: !Ref CognitoUserPoolArn
+            Identity:
+              Header: Authorization
 
   # -------------------------
   # DynamoDB Tables (PAY_PER_REQUEST for Free Tier / low idle cost)
@@ -192,13 +228,14 @@ Resources:
       Endpoint: !Ref AlertEmail
 
   # -------------------------
-  # Lambda Functions (Least-Privilege IAM Policies)
+  # Lambda Functions (CJS .cjs bundles + Least-Privilege IAM)
+  # Note: esbuild emits <entryName>.cjs directly at artifact root; Handler paths match.
   # -------------------------
   HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend
-      Handler: handlers/health.handler
+      Handler: health.handler
       Events:
         HealthGet:
           Type: Api
@@ -206,12 +243,16 @@ Resources:
             RestApiId: !Ref FogModeApi
             Path: /health
             Method: GET
+            Auth:
+              Authorizer: NONE
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
+        OutExtension:
+          - ".js=.cjs"
         Minify: true
-        Target: es2022
+        Target: node22
         Sourcemap: true
         EntryPoints:
           - src/handlers/health.ts
@@ -220,7 +261,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend
-      Handler: handlers/create-journey.handler
+      Handler: create-journey.handler
       Policies:
         - Statement:
             - Effect: Allow
@@ -237,9 +278,11 @@ Resources:
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
+        OutExtension:
+          - ".js=.cjs"
         Minify: true
-        Target: es2022
+        Target: node22
         Sourcemap: true
         EntryPoints:
           - src/handlers/create-journey.ts
@@ -248,7 +291,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend
-      Handler: handlers/get-journey.handler
+      Handler: get-journey.handler
       Policies:
         - Statement:
             - Effect: Allow
@@ -265,9 +308,11 @@ Resources:
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
+        OutExtension:
+          - ".js=.cjs"
         Minify: true
-        Target: es2022
+        Target: node22
         Sourcemap: true
         EntryPoints:
           - src/handlers/get-journey.ts
@@ -276,7 +321,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend
-      Handler: handlers/assess-journey.handler
+      Handler: assess-journey.handler
       Policies:
         - Statement:
             - Effect: Allow
@@ -291,6 +336,13 @@ Resources:
               Resource:
                 - !GetAtt TrainSnapshotsTable.Arn
                 - !GetAtt RiskAssessmentsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Query
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource:
                 - !GetAtt AlertsTable.Arn
                 - !Sub "${AlertsTable.Arn}/index/deduplicationKey-index"
             - Effect: Allow
@@ -307,9 +359,11 @@ Resources:
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
+        OutExtension:
+          - ".js=.cjs"
         Minify: true
-        Target: es2022
+        Target: node22
         Sourcemap: true
         EntryPoints:
           - src/handlers/assess-journey.ts
@@ -318,7 +372,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend
-      Handler: handlers/get-recovery.handler
+      Handler: get-recovery.handler
       Policies:
         - Statement:
             - Effect: Allow
@@ -345,9 +399,11 @@ Resources:
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
+        OutExtension:
+          - ".js=.cjs"
         Minify: true
-        Target: es2022
+        Target: node22
         Sourcemap: true
         EntryPoints:
           - src/handlers/get-recovery.ts
@@ -356,7 +412,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend
-      Handler: handlers/monitor-journeys.handler
+      Handler: monitor-journeys.handler
       Timeout: 60
       Policies:
         - Statement:
@@ -373,6 +429,13 @@ Resources:
               Resource:
                 - !GetAtt TrainSnapshotsTable.Arn
                 - !GetAtt RiskAssessmentsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Query
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource:
                 - !GetAtt AlertsTable.Arn
                 - !Sub "${AlertsTable.Arn}/index/deduplicationKey-index"
             - Effect: Allow
@@ -386,13 +449,15 @@ Resources:
             Name: !Sub "fog-mode-monitor-${Environment}"
             Schedule: !Ref MonitorScheduleExpression
             Description: Periodically reassesses active journeys and sends deduplicated SNS alerts.
-            Enabled: true
+            State: !If [IsMonitorEnabled, ENABLED, DISABLED]
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
+        OutExtension:
+          - ".js=.cjs"
         Minify: true
-        Target: es2022
+        Target: node22
         Sourcemap: true
         EntryPoints:
           - src/handlers/monitor-journeys.ts

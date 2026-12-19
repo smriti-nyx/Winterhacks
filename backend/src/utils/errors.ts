@@ -18,6 +18,24 @@ export class ValidationError extends AppError {
   }
 }
 
+export class UnauthorizedError extends AppError {
+  constructor(message = "Authentication required.", code = "UNAUTHORIZED") {
+    super(message, 401, code);
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = "Access denied.", code = "FORBIDDEN") {
+    super(message, 403, code);
+  }
+}
+
+export class PayloadTooLargeError extends AppError {
+  constructor(message = "Request body exceeds maximum allowed size.", code = "PAYLOAD_TOO_LARGE") {
+    super(message, 413, code);
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message: string, code = "NOT_FOUND") {
     super(message, 404, code);

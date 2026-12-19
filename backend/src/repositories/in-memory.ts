@@ -1,18 +1,33 @@
 import type {
+  AlertDeliveryStatus,
   AlertRecord,
   JourneyRecord,
   RiskAssessmentRecord,
   TrainSnapshotRecord
 } from "../models/backend.js";
+import { ConflictError } from "../utils/errors.js";
 import type {
   AlertRepository,
   JourneyRepository,
   RiskAssessmentRepository,
+  SaveAlertResult,
   TrainSnapshotRepository
 } from "./interfaces.js";
 
 export class InMemoryJourneyRepository implements JourneyRepository {
   private readonly store = new Map<string, JourneyRecord>();
+
+  async create(record: JourneyRecord): Promise<JourneyRecord> {
+    if (this.store.has(record.journeyId)) {
+      throw new ConflictError(
+        `Journey already exists: ${record.journeyId}`,
+        "JOURNEY_ALREADY_EXISTS"
+      );
+    }
+    const clone = structuredClone(record);
+    this.store.set(clone.journeyId, clone);
+    return structuredClone(clone);
+  }
 
   async save(record: JourneyRecord): Promise<JourneyRecord> {
     const clone = structuredClone(record);
@@ -32,10 +47,17 @@ export class InMemoryJourneyRepository implements JourneyRepository {
       .map((record) => structuredClone(record));
   }
 
-  async listActive(): Promise<JourneyRecord[]> {
-    return Array.from(this.store.values())
+  async listActive(limit?: number): Promise<JourneyRecord[]> {
+    const active = Array.from(this.store.values())
       .filter((record) => record.status === "active")
-      .map((record) => structuredClone(record));
+      .sort((a, b) => {
+        const lastA = a.lastMonitoredAt ?? "";
+        const lastB = b.lastMonitoredAt ?? "";
+        if (lastA !== lastB) return lastA.localeCompare(lastB);
+        return a.createdAt.localeCompare(b.createdAt);
+      });
+    const sliced = limit !== undefined ? active.slice(0, limit) : active;
+    return sliced.map((record) => structuredClone(record));
   }
 }
 
@@ -80,17 +102,81 @@ export class InMemoryRiskAssessmentRepository implements RiskAssessmentRepositor
 
 export class InMemoryAlertRepository implements AlertRepository {
   private readonly byJourney = new Map<string, AlertRecord[]>();
-  private readonly dedupKeys = new Set<string>();
+  private readonly byDedupKey = new Map<string, AlertRecord>();
 
-  async saveIfNotDuplicate(record: AlertRecord): Promise<boolean> {
-    if (this.dedupKeys.has(record.deduplicationKey)) {
+  async saveIfNotDuplicate(record: AlertRecord): Promise<SaveAlertResult> {
+    const existing = this.byDedupKey.get(record.deduplicationKey);
+    if (existing) {
+      return { created: false, existing: structuredClone(existing) };
+    }
+    const normalized: AlertRecord = structuredClone({
+      ...record,
+      alertSortKey: record.alertSortKey.startsWith("ALERT#")
+        ? record.alertSortKey
+        : `ALERT#${record.alertSortKey}`
+    });
+    this.byDedupKey.set(normalized.deduplicationKey, normalized);
+    const list = this.byJourney.get(normalized.journeyId) ?? [];
+    list.push(normalized);
+    list.sort((a, b) => b.alertSortKey.localeCompare(a.alertSortKey));
+    this.byJourney.set(normalized.journeyId, list);
+    return { created: true };
+  }
+
+  async claimForDelivery(
+    journeyId: string,
+    alertSortKey: string,
+    leaseToken: string,
+    nowIso: string,
+    leaseExpiresAt: string,
+    maxAttempts: number
+  ): Promise<AlertRecord | null> {
+    const list = this.byJourney.get(journeyId) ?? [];
+    const target = list.find((item) => item.alertSortKey === alertSortKey);
+    if (!target) return null;
+
+    const attempts = target.deliveryAttempts ?? 0;
+    if (attempts >= maxAttempts) return null;
+
+    const isRetryableStatus =
+      target.deliveryStatus === "PENDING" || target.deliveryStatus === "FAILED";
+    const isExpiredLease =
+      target.deliveryStatus === "SENDING" &&
+      Boolean(target.leaseExpiresAt && target.leaseExpiresAt <= nowIso);
+
+    if (!isRetryableStatus && !isExpiredLease) {
+      return null;
+    }
+
+    target.deliveryStatus = "SENDING";
+    target.deliveryAttempts = attempts + 1;
+    target.leaseToken = leaseToken;
+    target.leaseExpiresAt = leaseExpiresAt;
+    return structuredClone(target);
+  }
+
+  async completeDelivery(
+    journeyId: string,
+    alertSortKey: string,
+    leaseToken: string,
+    status: AlertDeliveryStatus,
+    lastError?: string
+  ): Promise<boolean> {
+    const list = this.byJourney.get(journeyId) ?? [];
+    const target = list.find((item) => item.alertSortKey === alertSortKey);
+    if (!target) return false;
+    if (target.deliveryStatus !== "SENDING" || target.leaseToken !== leaseToken) {
       return false;
     }
-    this.dedupKeys.add(record.deduplicationKey);
-    const list = this.byJourney.get(record.journeyId) ?? [];
-    list.push(structuredClone(record));
-    list.sort((a, b) => b.alertSortKey.localeCompare(a.alertSortKey));
-    this.byJourney.set(record.journeyId, list);
+
+    target.deliveryStatus = status;
+    delete target.leaseToken;
+    delete target.leaseExpiresAt;
+    if (lastError !== undefined) {
+      target.lastError = lastError;
+    } else {
+      delete target.lastError;
+    }
     return true;
   }
 
@@ -100,6 +186,6 @@ export class InMemoryAlertRepository implements AlertRepository {
   }
 
   async existsByDeduplicationKey(deduplicationKey: string): Promise<boolean> {
-    return this.dedupKeys.has(deduplicationKey);
+    return this.byDedupKey.has(deduplicationKey);
   }
 }
