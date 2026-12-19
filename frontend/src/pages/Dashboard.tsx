@@ -1,4 +1,5 @@
 import JourneyBuilder from '../components/journey/JourneyBuilder'
+import TransferAssessment from '../components/dashboard/TransferAssessment'
 import { useRef, useState } from 'react'
 import type { Journey, RiskAssessment } from '../../../shared/src/contracts'
 import {
@@ -154,7 +155,7 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               <div className="wd-journey-image" aria-hidden="true" style={{ backgroundImage: `url("${dayStreet}")` }} />
               <div className="wd-journey-top">
                 <span className="wd-photo-label"><TrainFront size={15} aria-hidden="true" /> Journey overview</span>
-                <span className={`wd-risk-tag ${showWarning ? 'is-risk' : 'is-direct'}`}>
+                <span data-risk={backendJourney?.transfers.length ? backendAssessment?.overallRisk : undefined} className={`wd-risk-tag ${showWarning ? 'is-risk' : 'is-direct'}`}>
                   {showWarning ? <TriangleAlert size={14} aria-hidden="true" /> : <TrainFront size={14} aria-hidden="true" />}
                   {riskLabel}
                 </span>
@@ -184,17 +185,8 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
 
             {selected ? (
               <>
-                <section id="fm-dashboard-monitoring" tabIndex={-1} className="wd-monitor" aria-label="Connection assessment">
-                  <div className="wd-panel wd-window">
-                    <div className="wd-card-title"><Clock3 size={19} aria-hidden="true" /><h2>Transfer window</h2></div>
-                    <p className="wd-window-sub">Detailed transfer display is not connected yet.</p>
-                  </div>
-                  <div className={`wd-panel wd-health ${showWarning ? 'is-risk' : ''}`}>
-                    <div className="wd-card-title"><Activity size={19} aria-hidden="true" /><h2>Connection health</h2></div>
-                    <p className="wd-health-value">{riskLabel}</p>
-                    <p className="wd-health-sub">Backend assessment received. Detailed transfer explanations will be integrated next.</p>
-                  </div>
-                </section>
+                <TransferAssessment key={selected.journey.journeyId}
+                  journey={selected.journey} assessment={selected.assessment} />
                 <section className="wd-panel wd-route" aria-label="Journey route">
                   <div className="wd-card-title"><Route size={19} aria-hidden="true" /><h2>Journey route</h2></div>
                   <p className="wd-empty">Detailed route view is not connected yet.</p>

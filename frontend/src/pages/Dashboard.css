@@ -162,3 +162,25 @@
   .winter-dashboard *, .winter-dashboard *::before, .winter-dashboard *::after { transition: none !important; scroll-behavior: auto !important; }
   .wd-primary:hover { transform: none; }
 }
+
+/* Backend transfer details. The existing sample and landing styles stay unchanged. */
+.wd-transfer-select { display: grid; gap: 4px; margin: 8px 0; font-size: 12px; font-weight: 600; }
+.wd-transfer-select select {
+  width: 100%; min-width: 0; font: inherit; color: #1c3445;
+  background: #edf5f8; border: 1px solid #718c9c; border-radius: 8px;
+  padding: 6px 8px;
+}
+.wd-transfer-select select:focus-visible { outline: 2px solid #1c3445; outline-offset: 2px; }
+.wd-transfer-health .wd-time-pair dd { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.wd-transfer-health .wd-confidence { margin-top: 10px; }
+.wd-health[data-risk="LOW"] { background: #254b40; border-color: #639784; }
+.wd-health[data-risk="LOW"] .wd-health-value, .wd-risk-tag[data-risk="LOW"] { color: #d0f5df; }
+.wd-risk-tag[data-risk="LOW"] { background: #254b40; border-color: #639784; }
+.wd-health[data-risk="MEDIUM"] { background: #574b2e; border-color: #af9964; }
+.wd-health[data-risk="MEDIUM"] .wd-health-value, .wd-risk-tag[data-risk="MEDIUM"] { color: #ffe6a8; }
+.wd-risk-tag[data-risk="MEDIUM"] { background: #574b2e; border-color: #af9964; }
+.wd-health[data-risk="HIGH"] { background: linear-gradient(135deg, rgba(91,65,42,.91), rgba(54,46,42,.95)); border-color: rgba(255,203,133,.38); }
+.wd-health[data-risk="HIGH"] .wd-health-value { color: #ffd297; }
+.wd-health[data-risk="CRITICAL"] { background: #542e33; border-color: #c58288; }
+.wd-health[data-risk="CRITICAL"] .wd-health-value, .wd-risk-tag[data-risk="CRITICAL"] { color: #ffced0; }
+.wd-risk-tag[data-risk="CRITICAL"] { background: #542e33; border-color: #c58288; }
