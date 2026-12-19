@@ -184,3 +184,31 @@
 .wd-health[data-risk="CRITICAL"] { background: #542e33; border-color: #c58288; }
 .wd-health[data-risk="CRITICAL"] .wd-health-value, .wd-risk-tag[data-risk="CRITICAL"] { color: #ffced0; }
 .wd-risk-tag[data-risk="CRITICAL"] { background: #542e33; border-color: #c58288; }
+
+/* Ordered backend itinerary, not a geographic map. */
+.wd-route-timeline { list-style: none; margin: 15px 0 10px; padding: 0; display: grid; gap: 10px; }
+.wd-route-segment { min-width: 0; display: grid; gap: 8px; }
+.wd-route-train { min-width: 0; border: 1px solid rgba(194,218,232,.24); border-radius: 13px; padding: 12px; background: rgba(13,29,42,.48); }
+.wd-route-train-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.wd-route-train-head > div { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.wd-route-train-head svg { flex-shrink: 0; color: #c0dce9; }
+.wd-route-delay { font-size: 11px; color: #ffe0ad; background: rgba(93,69,44,.65); padding: 4px 7px; border-radius: 6px; }
+.wd-route-endpoints { display: grid; grid-template-columns: minmax(0,1fr) 19px minmax(0,1fr); gap: 10px; align-items: center; }
+.wd-route-endpoints > div { min-width: 0; overflow-wrap: anywhere; }
+.wd-route-endpoints strong { font-size: 17px; display: block; margin: 3px 0 6px; }
+.wd-route-endpoints p { color: #d5e3ed; font-size: 11px; line-height: 1.5; }
+.wd-route-endpoints > svg { color: #b8d4e6; }
+.wd-route-transfer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 10px; border-left: 2px solid #b2c9d9; background: rgba(13,29,42,.23); border-radius: 6px; color: #dce9f1; }
+.wd-route-transfer > div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.wd-route-transfer strong { font-size: 12px; }
+.wd-route-transfer p { font-size: 11px; color: #d1e0e9; margin-top: 2px; }
+.wd-route-risk { font-size: 10px; font-weight: 650; padding: 5px 7px; border-radius: 6px; white-space: nowrap; }
+.wd-route-risk[data-risk="LOW"] { color: #d0f5df; background: #254b40; }
+.wd-route-risk[data-risk="MEDIUM"] { color: #ffe6a8; background: #574b2e; }
+.wd-route-risk[data-risk="HIGH"] { color: #ffd297; background: #573e29; }
+.wd-route-risk[data-risk="CRITICAL"] { color: #ffced0; background: #542e33; }
+.wd-route-detail-note { font-size: 11px; color: #d4e2eb; }
+@media (max-width: 400px) {
+  .wd-route-endpoints { gap: 5px; }
+  .wd-route-train { padding: 9px; }
+}

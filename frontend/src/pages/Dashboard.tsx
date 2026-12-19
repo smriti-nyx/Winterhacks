@@ -1,5 +1,6 @@
 import JourneyBuilder from '../components/journey/JourneyBuilder'
 import TransferAssessment from '../components/dashboard/TransferAssessment'
+import JourneyRoute from '../components/dashboard/JourneyRoute'
 import { useRef, useState } from 'react'
 import type { Journey, RiskAssessment } from '../../../shared/src/contracts'
 import {
@@ -187,10 +188,7 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               <>
                 <TransferAssessment key={selected.journey.journeyId}
                   journey={selected.journey} assessment={selected.assessment} />
-                <section className="wd-panel wd-route" aria-label="Journey route">
-                  <div className="wd-card-title"><Route size={19} aria-hidden="true" /><h2>Journey route</h2></div>
-                  <p className="wd-empty">Detailed route view is not connected yet.</p>
-                </section>
+                <JourneyRoute journey={selected.journey} assessment={selected.assessment} />
                 <section className="wd-panel wd-recovery" aria-label="Recovery options">
                   <div className="wd-card-title"><Compass size={19} aria-hidden="true" /><h2>Recovery options</h2></div>
                   <p className="wd-empty">Recovery options have not been connected to this view yet.</p>
