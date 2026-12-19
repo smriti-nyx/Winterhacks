@@ -10,20 +10,47 @@ Fog Mode is a predictive railway connection-protection platform. It evaluates mu
 
 ## Project Status
 
-- **Current Phase:** Phase 0 — Project Initialization (in progress)
+- **Backend, Risk Engine, Simulator, Recovery, Monitoring & AWS SAM IaC:** Implemented & verified (`36/36` unit + integration tests passing, `tsc` typecheck & build passing).
+- **Frontend (`frontend/`):** Vite React + TypeScript starter shell initialized; UI implementation in progress by frontend owner.
 - **Progress Tracking:** See [`MASTER_PLAN.md`](MASTER_PLAN.md), [`TASK_LEDGER.md`](TASK_LEDGER.md), [`PROJECT_STATUS.md`](PROJECT_STATUS.md), and [`SESSION_HANDOFF.md`](SESSION_HANDOFF.md).
 
 ---
 
-## Core Capabilities (Target Architecture)
+## Core Capabilities
 
-1. **Multi-Leg Journey Builder:** Configure train legs, transfer stations, platform-change status, walking time assumptions, and accessibility needs.
-2. **Connection Risk Engine (Core IP):** Deterministic buffer calculation:
-   `Buffer = Connecting departure - Predicted arrival - Estimated transfer time`
-   Classified into configurable `safe`, `watch`, `high`, and `missed` bands (plus explicit `unknown` / `stale` states when evidence is insufficient).
-3. **Train Data Provider Adapter & Simulator:** Provider-independent interface supporting a deterministic 7-scenario simulator (with explicit `SIMULATED` labelling) and optional live adapters.
-4. **Proactive Monitoring & Alerts:** AWS EventBridge Scheduler + Lambda + SNS + DynamoDB alert deduplication.
-5. **Recovery Planner:** Discovers and ranks later feasible services with honest source/freshness labels and operator-verification disclaimers.
+1. **Connection Risk Engine (`backend/functions/risk-engine/`):**
+   `Remaining Buffer = Connecting Train Departure - Predicted Arrival - Estimated Transfer Time`
+   Classifies connections into configurable `SAFE`, `WATCH`, `HIGH_RISK`, `MISSED`, and `UNKNOWN` bands (mapped to `@winterhacks/shared` `RiskLevel`: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) with transparent explanations and provenance freshness checks (`backend/shared/provenance.ts`).
+2. **Train Data Provider Adapter & 7-Scenario Simulator (`backend/providers/`):**
+   - `DeterministicTrainSimulator` supporting 7 repeatable scenarios with explicit `isSimulated: true` and `SIMULATED` badges.
+   - `HttpLiveTrainProvider` with timeout, rate-limit spacing, exponential backoff, and honest `STALE` / `MISSING` fallback.
+3. **Recovery Planner (`backend/functions/recovery/`):**
+   Discovers feasible single- or multi-leg recovery options, calculates waiting-time deltas, ranks by feasibility/arrival/transfers/wait/confidence, and attaches `OPERATOR_VERIFICATION_NOTICE`.
+4. **Serverless API, Persistence, Monitoring & Alerts (`backend/functions/`, `backend/storage/`, `infrastructure/`):**
+   - 8 HTTP API routes (`POST/GET/PATCH /journeys`, `/status`, `/risks`, `/alternatives`, `/alerts/test`) plus local dev server (`backend/local-server.ts` on `http://localhost:3001`).
+   - `DynamoDbFogModeStore` & `InMemoryFogModeStore` covering `Journeys`, `TrainSnapshots`, `RiskAssessments`, and `Alerts`.
+   - EventBridge Scheduler monitoring cycle, CloudWatch metrics, alert deduplication, and Amazon SNS notifications defined in `infrastructure/template.yaml`.
+
+---
+
+## Quick Start (Backend & Local API)
+
+```powershell
+# Install workspace dependencies (shared + backend)
+npm install
+
+# Run all unit & integration tests (36 tests)
+npm test
+
+# Typecheck & compile backend TypeScript
+npm run typecheck:backend
+npm run build:backend
+
+# Start local HTTP API server on http://localhost:3001
+npm run dev:api
+```
+
+See [`backend/README.md`](backend/README.md) and [`backend/INTERFACES.md`](backend/INTERFACES.md) for usage examples and TypeScript integration details.
 
 ---
 
@@ -31,36 +58,22 @@ Fog Mode is a predictive railway connection-protection platform. It evaluates mu
 
 ```text
 Winterhacks/
-├── frontend/               # React + TypeScript + Vite + Tailwind CSS app
-├── backend/                # TypeScript AWS Lambda handlers, providers, shared domain
-├── infrastructure/         # AWS SAM IaC (API Gateway, Lambda, DynamoDB, EventBridge, SNS, IAM)
-├── tests/                  # Unit and integration tests
-├── docs/                   # Architecture, project details, API, DB schema, deployment guide
-├── MASTER_PLAN.md
-├── TASK_LEDGER.md
-├── PROJECT_STATUS.md
-├── SESSION_HANDOFF.md
-├── DECISIONS.md
-├── CHANGELOG.md
-├── TROUBLESHOOTING.md
+├── shared/                 # Canonical @winterhacks/shared TypeScript contracts
+├── backend/                # Risk engine, recovery, simulator, live adapter, storage, Lambda handlers, local server
+├── frontend/               # React + TypeScript + Vite app (owned by frontend teammate)
+├── infrastructure/         # AWS SAM template (template.yaml)
+├── amplify.yml             # AWS Amplify Hosting build spec for frontend/
+├── tests/                  # Unit & integration test suites
+├── docs/                   # Architecture, API reference, DB schema, deployment guide
+├── package.json            # Root npm workspaces & scripts
 └── .env.example
 ```
 
 ---
 
-## Documentation
-
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System architecture, domain model, DynamoDB tables, API contract, and security principles
-- [`docs/PROJECT_DETAILS.md`](docs/PROJECT_DETAILS.md) — Product vision, differentiators, MVP scope, and demo storyline
-- [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) — REST API endpoint specifications
-- [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) — DynamoDB table keys, GSIs, and attributes
-- [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md) — Local development and AWS SAM / Amplify deployment guide
-
----
-
 ## Data Integrity Commitment
 
-- Simulated data is **always** visibly labelled as simulated (`isSimulated: true`).
-- Missing, stale, or contradictory feed data is treated as `unknown`, never silently reported as `on_time` or `safe`.
+- Simulated data is **always** visibly labelled as simulated (`isSimulated: true`, `SIMULATED`).
+- Missing, stale, or contradictory feed data is treated as `UNKNOWN` / `STALE` / `MISSING`, never silently reported as `LIVE` or `SAFE`.
 - Recovery options are recommendations only; passengers must verify tickets and availability with the official rail operator.
 - **Never commit secrets, API keys, or AWS credentials.**

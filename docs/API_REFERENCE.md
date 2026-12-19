@@ -1,39 +1,50 @@
 # Fog Mode — API Reference
 
-All endpoints accept and return `application/json` over HTTPS (or HTTP in local development).
+All endpoints accept and return `application/json` over HTTPS (or HTTP in local development at `http://localhost:3001` via `npm run dev:api`).
 
-> **Implementation Status:** Blueprint specification aligned with `docs/ARCHITECTURE.md`. Endpoints will be implemented in Phase 4 and verified in Phase 7.
+> **Authentication Header:** API Gateway JWT authorizer (`claims.sub`) or local development header `x-user-id`.
 
 ## Endpoints
 
 | Method | Path | Purpose | Status |
 |---|---|---|---|
-| `POST` | `/journeys` | Create a multi-leg journey | Planned (Phase 4) |
-| `GET` | `/journeys` | List current user's journeys | Planned (Phase 4) |
-| `GET` | `/journeys/{journeyId}` | Retrieve journey details | Planned (Phase 4) |
-| `PATCH` | `/journeys/{journeyId}` | Update or cancel a journey | Planned (Phase 4) |
-| `GET` | `/journeys/{journeyId}/status` | Get latest leg snapshots and connection status | Planned (Phase 4) |
-| `GET` | `/journeys/{journeyId}/risks` | Get latest risk assessments and explanations | Planned (Phase 4) |
-| `GET` | `/journeys/{journeyId}/alternatives` | Get ranked recovery options | Planned (Phase 6) |
-| `POST` | `/journeys/{journeyId}/alerts/test` | Trigger a test alert in development | Planned (Phase 5) |
+| `GET` | `/health` | Service health check | Implemented (`backend/functions/journeys/`) |
+| `POST` | `/journeys` | Create a multi-leg journey | Implemented (`backend/functions/journeys/`) |
+| `GET` | `/journeys` | List current user's journeys | Implemented (`backend/functions/journeys/`) |
+| `GET` | `/journeys/{journeyId}` | Retrieve journey details (user-scoped) | Implemented (`backend/functions/journeys/`) |
+| `PATCH` | `/journeys/{journeyId}` | Update legs/transfers/preferences or cancel | Implemented (`backend/functions/journeys/`) |
+| `GET` | `/journeys/{journeyId}/status` | Refresh & return leg snapshots (`isSimulated` labelled) | Implemented (`backend/functions/journeys/`) |
+| `GET` | `/journeys/{journeyId}/risks` | Evaluate & return `RiskAssessment`, explanation & alerts | Implemented (`backend/functions/journeys/`) |
+| `GET` | `/journeys/{journeyId}/alternatives` | Get ranked `RecoveryOption[]` & operator verification notice | Implemented (`backend/functions/journeys/`) |
+| `POST` | `/journeys/{journeyId}/alerts/test` | Trigger & persist a test alert | Implemented (`backend/functions/journeys/`) |
 
-## Example Risk Response
+## Example `GET /journeys/{journeyId}/risks` Response Shape
 
 ```json
 {
-  "journeyId": "demo-journey-01",
-  "transferId": "transfer-01",
-  "riskLevel": "high",
-  "predictedArrivalAt": "2026-12-18T20:42:00+05:30",
-  "nextDepartureAt": "2026-12-18T20:50:00+05:30",
-  "estimatedTransferMinutes": 15,
-  "bufferMinutes": -7,
-  "confidence": "medium",
-  "dataFreshness": {
-    "sourceUpdatedAt": "2026-12-18T20:20:00+05:30",
-    "ageMinutes": 2
+  "journeyId": "int-journey-01",
+  "assessment": {
+    "journeyId": "int-journey-01",
+    "overallRisk": "CRITICAL",
+    "confidence": 0.85,
+    "transferRisks": [
+      {
+        "transferId": "transfer-01",
+        "riskLevel": "CRITICAL",
+        "missProbability": 0.95,
+        "reason": "Connection at AGC is MISSED (-10 min buffer)."
+      }
+    ],
+    "provenance": {
+      "source": "fog-mode-simulator",
+      "status": "SIMULATED",
+      "isSimulated": true,
+      "fetchedAt": "2026-12-18T14:45:00Z",
+      "sourceTimestamp": "2026-12-18T14:44:00Z",
+      "note": "Assessment includes simulated train data. Miss indicators are deterministic heuristics."
+    },
+    "assessedAt": "2026-12-18T14:45:00Z"
   },
-  "isSimulated": true,
-  "explanation": "The predicted arrival leaves less time than the estimated transfer requirement."
+  "alerts": []
 }
 ```

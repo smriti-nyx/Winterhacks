@@ -1,0 +1,301 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Fog Mode — Predictive Railway Connection Protection Platform.
+  Serverless backend with API Gateway HTTP API, AWS Lambda (TypeScript),
+  Amazon DynamoDB, EventBridge Scheduler, Amazon SNS, and CloudWatch.
+
+Parameters:
+  StageName:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Allowed CORS origin for the Amplify / local frontend.
+  TrainDataProvider:
+    Type: String
+    Default: simulator
+    AllowedValues:
+      - simulator
+      - live
+  StaleDataThresholdMinutes:
+    Type: Number
+    Default: 10
+    MinValue: 1
+  MonitoringScheduleExpression:
+    Type: String
+    Default: rate(5 minutes)
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures:
+      - x86_64
+    MemorySize: 256
+    Timeout: 15
+    Environment:
+      Variables:
+        TRAIN_DATA_PROVIDER: !Ref TrainDataProvider
+        STALE_DATA_THRESHOLD_MINUTES: !Ref StaleDataThresholdMinutes
+        JOURNEYS_TABLE: !Ref JourneysTable
+        TRAIN_SNAPSHOTS_TABLE: !Ref TrainSnapshotsTable
+        RISK_ASSESSMENTS_TABLE: !Ref RiskAssessmentsTable
+        ALERTS_TABLE: !Ref AlertsTable
+        SNS_ALERTS_TOPIC_ARN: !Ref FogModeAlertsTopic
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+
+Resources:
+  FogModeHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - x-user-id
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - OPTIONS
+
+  JourneysTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub FogModeJourneys-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: journeyId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: journeyId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: userId-createdAt-index
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TrainSnapshotsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub FogModeTrainSnapshots-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: trainKey
+          AttributeType: S
+        - AttributeName: observedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trainKey
+          KeyType: HASH
+        - AttributeName: observedAt
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  RiskAssessmentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub FogModeRiskAssessments-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: journeyId
+          AttributeType: S
+        - AttributeName: createdAt#transferId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: journeyId
+          KeyType: HASH
+        - AttributeName: createdAt#transferId
+          KeyType: RANGE
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub FogModeAlerts-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: journeyId
+          AttributeType: S
+        - AttributeName: createdAt#alertId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: journeyId
+          KeyType: HASH
+        - AttributeName: createdAt#alertId
+          KeyType: RANGE
+
+  FogModeAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub FogModeAlerts-${StageName}
+      DisplayName: Fog Mode Connection Alerts
+
+  JourneysApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub fog-mode-journeys-api-${StageName}
+      CodeUri: ../
+      Handler: backend/functions/journeys/handler.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JourneysTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TrainSnapshotsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RiskAssessmentsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogModeAlertsTopic.TopicName
+      Events:
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /health
+            Method: GET
+        CreateJourney:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys
+            Method: POST
+        ListJourneys:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys
+            Method: GET
+        GetJourney:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys/{journeyId}
+            Method: GET
+        PatchJourney:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys/{journeyId}
+            Method: PATCH
+        GetJourneyStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys/{journeyId}/status
+            Method: GET
+        GetJourneyRisks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys/{journeyId}/risks
+            Method: GET
+        GetJourneyAlternatives:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys/{journeyId}/alternatives
+            Method: GET
+        TriggerTestAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /journeys/{journeyId}/alerts/test
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2023
+        Sourcemap: true
+        EntryPoints:
+          - backend/functions/journeys/handler.ts
+
+  MonitoringFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub fog-mode-monitor-${StageName}
+      CodeUri: ../
+      Handler: backend/functions/monitor/handler.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JourneysTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TrainSnapshotsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RiskAssessmentsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogModeAlertsTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - cloudwatch:PutMetricData
+              Resource: '*'
+              Condition:
+                StringEquals:
+                  cloudwatch:namespace: FogMode/Monitoring
+      Events:
+        PeriodicMonitoringSchedule:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: !Ref MonitoringScheduleExpression
+            Name: !Sub fog-mode-monitor-schedule-${StageName}
+            Description: Periodically evaluates active Fog Mode journeys and triggers connection risk alerts.
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2023
+        Sourcemap: true
+        EntryPoints:
+          - backend/functions/monitor/handler.ts
+
+  JourneysApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${JourneysApiFunction}
+      RetentionInDays: 14
+
+  MonitoringLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${MonitoringFunction}
+      RetentionInDays: 14
+
+Outputs:
+  ApiEndpoint:
+    Description: Base HTTPS URL for Fog Mode HTTP API
+    Value: !Sub https://${FogModeHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}
+  AlertsTopicArn:
+    Description: SNS Topic ARN for Fog Mode Alerts
+    Value: !Ref FogModeAlertsTopic
+  JourneysTableName:
+    Value: !Ref JourneysTable
+  TrainSnapshotsTableName:
+    Value: !Ref TrainSnapshotsTable
+  RiskAssessmentsTableName:
+    Value: !Ref RiskAssessmentsTable
+  AlertsTableName:
+    Value: !Ref AlertsTable
