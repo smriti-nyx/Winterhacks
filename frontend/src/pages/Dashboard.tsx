@@ -1,5 +1,6 @@
 import JourneyBuilder from '../components/journey/JourneyBuilder'
 import { useRef, useState } from 'react'
+import type { Journey, RiskAssessment } from '../../../shared/src/contracts'
 import {
   Activity, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Clock3,
   Compass, Database, LayoutGrid, Plus, Route, ShieldCheck, TrainFront,
@@ -51,11 +52,46 @@ interface DashboardProps {
 
 function Dashboard({ onReturnToLanding }: DashboardProps) {
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
-  const [activeJourney, setActiveJourney] = useState(1)
+  const [activeJourney, setActiveJourney] = useState<number | 'backend'>(1)
+  const [viewedJourney, setViewedJourney] = useState<{
+    journey: Journey
+    assessment: RiskAssessment
+  } | null>(null)
   const [showBuilder, setShowBuilder] = useState(false)
   const workspace = useRef<HTMLDivElement>(null)
   const journey = journeys.find((item) => item.id === activeJourney) ?? journeys[0]
   const hasTransfer = journey.id === 1
+  const selected = activeJourney === 'backend' ? viewedJourney : null
+  const backendJourney = selected?.journey
+  const backendAssessment = selected?.assessment
+  const firstLeg = backendJourney?.legs[0]
+  const finalLeg = backendJourney?.legs.at(-1)
+  const backendTitle = firstLeg && finalLeg
+    ? `${firstLeg.originStation} → ${finalLeg.destinationStation}`
+    : ''
+  const dateFormatter = new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+  })
+  const dates = firstLeg && finalLeg
+    ? [...new Set([dateFormatter.format(new Date(firstLeg.scheduledDeparture)),
+      dateFormatter.format(new Date(finalLeg.scheduledArrival))])].join(' – ') + ' IST'
+    : journey.date
+  const counts = backendJourney
+    ? `${backendJourney.legs.length} train${backendJourney.legs.length === 1 ? '' : 's'} · ${backendJourney.transfers.length === 0 ? 'Direct' : `${backendJourney.transfers.length} connection${backendJourney.transfers.length === 1 ? '' : 's'}`}`
+    : journey.trains
+  const riskLabel = backendJourney && backendAssessment
+    ? backendJourney.transfers.length === 0 ? 'No connecting train' : `${backendAssessment.overallRisk} risk`
+    : journey.status
+  const showWarning = backendJourney && backendAssessment
+    ? backendJourney.transfers.length > 0 && backendAssessment.overallRisk !== 'LOW'
+    : hasTransfer
+
+  function viewJourney(details: Journey, assessment: RiskAssessment) {
+    setViewedJourney({ journey: details, assessment })
+    setActiveJourney('backend')
+    setShowBuilder(false)
+    requestAnimationFrame(() => navigate('My journeys'))
+  }
 
   function navigate(tab: Tab) {
     setActiveTab(tab)
@@ -98,7 +134,7 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
         <main className="wd-main" id="fm-dashboard-overview" tabIndex={-1}>
           <div className="wd-intro">
             <div>
-              <span className="wd-mode"><span aria-hidden="true" /> Simulated data</span>
+              <span className="wd-mode"><span aria-hidden="true" /> {selected ? 'Backend demo journey' : 'Simulated sample data'}</span>
               <h1>Your journey, <em>protected.</em></h1>
               <p>Know the connection. See the risk. Find a way forward.</p>
             </div>
@@ -110,6 +146,7 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
           <div hidden={!showBuilder}>
             <JourneyBuilder
               onClose={() => setShowBuilder(false)}
+              onViewJourney={viewJourney}
             />
           </div>
           <div className="wd-grid">
@@ -117,15 +154,21 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               <div className="wd-journey-image" aria-hidden="true" style={{ backgroundImage: `url("${dayStreet}")` }} />
               <div className="wd-journey-top">
                 <span className="wd-photo-label"><TrainFront size={15} aria-hidden="true" /> Journey overview</span>
-                <span className={`wd-risk-tag ${hasTransfer ? 'is-risk' : 'is-direct'}`}>
-                  {hasTransfer ? <TriangleAlert size={14} aria-hidden="true" /> : <TrainFront size={14} aria-hidden="true" />}
-                  {journey.status}
+                <span className={`wd-risk-tag ${showWarning ? 'is-risk' : 'is-direct'}`}>
+                  {showWarning ? <TriangleAlert size={14} aria-hidden="true" /> : <TrainFront size={14} aria-hidden="true" />}
+                  {riskLabel}
                 </span>
               </div>
               <div className="wd-journey-bottom">
-                <p className="wd-journey-meta">{journey.date} <span>·</span> {journey.trains}</p>
-                <h2>{journey.name}</h2>
-                <div className="wd-journey-selector" aria-label="Switch demo journey">
+                <p className="wd-journey-meta">{dates} <span>·</span> {counts}</p>
+                <h2>{backendJourney ? backendTitle : journey.name}</h2>
+                {backendJourney && <p className="wd-journey-meta">Journey ID: {backendJourney.journeyId}</p>}
+                <div className="wd-journey-selector" aria-label="Switch journey">
+                  {viewedJourney && (
+                    <button type="button" aria-pressed={activeJourney === 'backend'}
+                      className={activeJourney === 'backend' ? 'is-selected' : ''}
+                      onClick={() => setActiveJourney('backend')}>My assessed journey</button>
+                  )}
                   {journeys.map((item) => (
                     <button
                       type="button"
@@ -139,6 +182,39 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               </div>
             </section>
 
+            {selected ? (
+              <>
+                <section id="fm-dashboard-monitoring" tabIndex={-1} className="wd-monitor" aria-label="Connection assessment">
+                  <div className="wd-panel wd-window">
+                    <div className="wd-card-title"><Clock3 size={19} aria-hidden="true" /><h2>Transfer window</h2></div>
+                    <p className="wd-window-sub">Detailed transfer display is not connected yet.</p>
+                  </div>
+                  <div className={`wd-panel wd-health ${showWarning ? 'is-risk' : ''}`}>
+                    <div className="wd-card-title"><Activity size={19} aria-hidden="true" /><h2>Connection health</h2></div>
+                    <p className="wd-health-value">{riskLabel}</p>
+                    <p className="wd-health-sub">Backend assessment received. Detailed transfer explanations will be integrated next.</p>
+                  </div>
+                </section>
+                <section className="wd-panel wd-route" aria-label="Journey route">
+                  <div className="wd-card-title"><Route size={19} aria-hidden="true" /><h2>Journey route</h2></div>
+                  <p className="wd-empty">Detailed route view is not connected yet.</p>
+                </section>
+                <section className="wd-panel wd-recovery" aria-label="Recovery options">
+                  <div className="wd-card-title"><Compass size={19} aria-hidden="true" /><h2>Recovery options</h2></div>
+                  <p className="wd-empty">Recovery options have not been connected to this view yet.</p>
+                </section>
+                <section id="fm-dashboard-alerts" tabIndex={-1} className="wd-panel wd-alert" aria-label="Connection alerts">
+                  <div className="wd-card-title"><Bell size={19} aria-hidden="true" /><h2>Connection alerts</h2></div>
+                  <p className="wd-empty">Alerts have not been connected to this view yet.</p>
+                </section>
+                <section className="wd-panel wd-provenance" aria-label="Data transparency">
+                  <div className="wd-card-title"><Database size={19} aria-hidden="true" /><h2>Data transparency</h2></div>
+                  <p>Source: {selected.assessment.provenance.source} · {selected.assessment.provenance.isSimulated ? 'SIMULATED' : selected.assessment.provenance.status}</p>
+                  <span className="wd-source"><span aria-hidden="true" /> Demo workspace · Not for actual travel</span>
+                </section>
+              </>
+            ) : (
+              <>
             <section id="fm-dashboard-monitoring" tabIndex={-1} className="wd-monitor" aria-label="Connection assessment">
               <div className="wd-panel wd-window">
                 <div className="wd-card-title"><Clock3 size={19} aria-hidden="true" /><h2>Transfer window</h2></div>
@@ -225,6 +301,8 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               <p>Source: local demo fixtures. Freshness and confidence are not available until API integration.</p>
               <span className="wd-source"><span aria-hidden="true" /> Not live railway data</span>
             </section>
+              </>
+            )}
           </div>
 
           <footer className="wd-footer">

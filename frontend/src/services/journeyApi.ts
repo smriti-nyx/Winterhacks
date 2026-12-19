@@ -1,4 +1,4 @@
-import type { Journey, RiskAssessment, RiskLevel } from '../../../shared/src/contracts'
+import type { DataProvenance, Journey, JourneyLeg, RiskAssessment, RiskLevel, Transfer } from '../../../shared/src/contracts'
 import type { CreateJourneyPayload } from '../components/journey/journeyDraft'
 
 function getApiBaseUrl(): string {
@@ -8,14 +8,18 @@ function getApiBaseUrl(): string {
   throw new Error('Backend URL is not configured. Set VITE_API_BASE_URL.')
 }
 
-async function postJson(path: string, payload: unknown, baseUrl: string): Promise<unknown> {
+async function requestJson(
+  path: string, baseUrl: string, method: 'GET' | 'POST', payload?: unknown,
+): Promise<unknown> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 15_000)
   try {
     const response = await fetch(`${baseUrl.replace(/\/+$/, '')}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      method,
+      ...(method === 'POST' ? {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      } : {}),
       signal: controller.signal,
     })
     const data: unknown = await response.json().catch(() => null)
@@ -46,7 +50,7 @@ export async function createJourney(
   payload: CreateJourneyPayload,
   baseUrl: string = getApiBaseUrl(),
 ): Promise<Pick<Journey, 'journeyId'>> {
-  const data = await postJson('/journeys', payload, baseUrl)
+  const data = await requestJson('/journeys', baseUrl, 'POST', payload)
   if (!isRecord(data) || typeof data.journeyId !== 'string' || !data.journeyId.trim()) {
     throw new Error('Backend did not return a valid journey ID.')
   }
@@ -72,7 +76,10 @@ function isAssessment(value: unknown, journeyId: string): value is RiskAssessmen
   if (!value.transferRisks.every((transfer: unknown) => isRecord(transfer) &&
     typeof transfer.transferId === 'string' && isRiskLevel(transfer.riskLevel) &&
     isFraction(transfer.missProbability) && typeof transfer.reason === 'string')) return false
-  const source = value.provenance
+  return isProvenance(value.provenance)
+}
+
+function isProvenance(source: unknown): source is DataProvenance {
   return isRecord(source) && typeof source.source === 'string' &&
     (source.status === 'LIVE' || source.status === 'SIMULATED' ||
       source.status === 'STALE' || source.status === 'MISSING') &&
@@ -86,9 +93,54 @@ export async function assessJourney(
   journeyId: string,
   baseUrl: string = getApiBaseUrl(),
 ): Promise<RiskAssessment> {
-  const data = await postJson(`/journeys/${encodeURIComponent(journeyId)}/assess`, {}, baseUrl)
+  const data = await requestJson(`/journeys/${encodeURIComponent(journeyId)}/assess`, baseUrl, 'POST', {})
   if (!isRecord(data) || !isAssessment(data.assessment, journeyId)) {
     throw new Error('Backend did not return a valid assessment for this journey.')
   }
   return data.assessment
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isLeg(value: unknown): value is JourneyLeg {
+  return isRecord(value) &&
+    typeof value.legId === 'string' && typeof value.trainNumber === 'string' &&
+    (value.trainName === undefined || typeof value.trainName === 'string') &&
+    typeof value.originStation === 'string' && typeof value.destinationStation === 'string' &&
+    isTimestamp(value.scheduledDeparture) && isTimestamp(value.scheduledArrival) &&
+    (value.expectedDeparture === null || isTimestamp(value.expectedDeparture)) &&
+    (value.expectedArrival === null || isTimestamp(value.expectedArrival)) &&
+    (value.delayMinutes === null || isNumber(value.delayMinutes)) &&
+    isProvenance(value.provenance)
+}
+
+function isTransfer(value: unknown): value is Transfer {
+  return isRecord(value) && typeof value.transferId === 'string' &&
+    typeof value.stationCode === 'string' && typeof value.fromLegId === 'string' &&
+    typeof value.toLegId === 'string' && isNumber(value.scheduledBufferMinutes) &&
+    (value.effectiveBufferMinutes === null || isNumber(value.effectiveBufferMinutes)) &&
+    isNumber(value.minimumRequiredMinutes) && isRiskLevel(value.riskLevel)
+}
+
+function isJourney(value: unknown, journeyId: string): value is Journey {
+  if (!isRecord(value) || value.journeyId !== journeyId ||
+    !Array.isArray(value.legs) || value.legs.length === 0 || !value.legs.every(isLeg) ||
+    !Array.isArray(value.transfers) || !value.transfers.every(isTransfer) ||
+    !isTimestamp(value.createdAt) || !isTimestamp(value.updatedAt)) return false
+  const ids = new Set(value.legs.map(leg => leg.legId))
+  return ids.size === value.legs.length && value.transfers.every(transfer =>
+    ids.has(transfer.fromLegId) && ids.has(transfer.toLegId))
+}
+
+export async function getJourney(
+  journeyId: string,
+  baseUrl: string = getApiBaseUrl(),
+): Promise<Journey> {
+  const data = await requestJson(`/journeys/${encodeURIComponent(journeyId)}`, baseUrl, 'GET')
+  if (!isJourney(data, journeyId)) {
+    throw new Error('Backend did not return valid journey details.')
+  }
+  return data
 }

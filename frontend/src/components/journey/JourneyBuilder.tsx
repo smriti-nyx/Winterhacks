@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Plus, TrainFront, Trash2, X } from 'lucide-react'
 import { buildCreateJourneyPayload, validateJourney, type DraftLeg } from './journeyDraft'
-import type { RiskAssessment } from '../../../../shared/src/contracts'
-import { assessJourney, createJourney } from '../../services/journeyApi'
+import type { Journey, RiskAssessment } from '../../../../shared/src/contracts'
+import { assessJourney, createJourney, getJourney } from '../../services/journeyApi'
 import './JourneyBuilder.css'
 
 function createLeg(): DraftLeg {
@@ -19,10 +19,12 @@ function createLeg(): DraftLeg {
 
 interface JourneyBuilderProps {
     onClose: () => void
+    onViewJourney: (journey: Journey, assessment: RiskAssessment) => void
 }
 
 export default function JourneyBuilder({
     onClose,
+    onViewJourney,
 }: JourneyBuilderProps) {
     const [legs, setLegs] = useState<DraftLeg[]>(() => [
         createLeg(),
@@ -37,6 +39,22 @@ export default function JourneyBuilder({
 
     const [assessment, setAssessment] = useState<RiskAssessment | null>(null)
     const [assessing, setAssessing] = useState(false)
+
+    const [loadingJourney, setLoadingJourney] = useState(false)
+
+    async function viewJourney() {
+        if (!createdId || !assessment || loadingJourney) return
+        setLoadingJourney(true)
+        setRequestError('')
+        try {
+            const journey = await getJourney(createdId)
+            onViewJourney(journey, assessment)
+        } catch (error) {
+            setRequestError(error instanceof Error ? error.message : 'Could not load journey details.')
+        } finally {
+            setLoadingJourney(false)
+        }
+    }
 
     async function requestAssessment() {
         if (!createdId || assessing || assessment) return
@@ -120,7 +138,7 @@ export default function JourneyBuilder({
                 <button
                     type="button"
                     onClick={onClose}
-                    disabled={submitting || assessing}
+                    disabled={submitting || assessing || loadingJourney}
                     aria-label="Close journey builder"
                     className="jb-icon-button"
                 >
@@ -138,7 +156,7 @@ export default function JourneyBuilder({
                     setReviewing(nextErrors.length === 0)
                 }}
             >
-                <fieldset disabled={submitting || assessing} className="min-w-0 border-0 p-0 m-0">
+                <fieldset disabled={submitting || assessing || loadingJourney} className="min-w-0 border-0 p-0 m-0">
                 {legs.map((leg, index) => (
                     <div key={leg.legId}>
 
@@ -307,7 +325,7 @@ export default function JourneyBuilder({
                         ))}
 
                         <small>
-                            Draft validated locally. Use sample itineraries only. The dashboard below still shows separate sample data.
+                            Draft validated locally. Use sample itineraries only. Open the assessed journey to view its overview on the dashboard.
                         </small>
                         <div className="jb-actions">
                             <button
@@ -343,6 +361,16 @@ export default function JourneyBuilder({
                                         <p>Source: {assessment.provenance.source} · {assessment.provenance.isSimulated ? 'SIMULATED' : assessment.provenance.status}</p>
                                         <p>Demo assessment — do not rely on it for actual travel.</p>
                                         {assessment.provenance.note && <p>{assessment.provenance.note}</p>}
+                                        <div className="jb-actions">
+                                            <button
+                                                type="button"
+                                                className="jb-primary"
+                                                disabled={loadingJourney}
+                                                onClick={() => void viewJourney()}
+                                            >
+                                                {loadingJourney ? 'Loading journey…' : 'View journey on dashboard'}
+                                            </button>
+                                        </div>
                                     </section>
                                 )}
                             </div>
