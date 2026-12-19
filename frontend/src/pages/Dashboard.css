@@ -255,3 +255,11 @@
 .wd-backend-option summary { cursor: pointer; }
 .wd-backend-option details ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 7px; }
 @media (max-width: 400px) { .wd-simulator-controls, .wd-simulator-controls label { width: 100%; } }
+
+.fm-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.fm-chip{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:#e6f4ff;background:#173045;border:1px solid #678297;border-radius:12px;padding:10px 13px;font-size:13px;min-height:44px}
+.fm-chip:hover,.fm-chip[aria-pressed=true]{background:#dcedf7;color:#102638}
+.fm-chip:focus-visible{outline:3px solid #ffce86;outline-offset:2px}
+.wd-grid>.wd-alert,.wd-grid>.wd-backend-provenance,.wd-grid>.wd-recovery,.wd-grid>.wd-route{align-self:start}
+.wd-recovery li.wd-backend-option:first-child{border-color:#e4b775;background:#38362f}
+@media(max-width:900px){.fm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.fm-actions button{padding:9px 5px;font-size:12px;white-space:normal}}

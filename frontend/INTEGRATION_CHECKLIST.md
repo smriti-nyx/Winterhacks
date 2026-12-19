@@ -1,4 +1,4 @@
-# Fog Mode — F-06.5 through F-08 local verification
+# Fog Mode — F-09 local verification
 
 ## Dependencies
 Existing frontend dependencies, Node 24, the team's local demo backend on port 3001,
@@ -40,10 +40,10 @@ skipped when FOG_MODE_INTEGRATION_URL is unset. It must not be pointed at produc
 After local verification, review the diff and update MASTER_PLAN.md,
 PROJECT_STATUS.md, TASK_LEDGER.md, SESSION_HANDOFF.md, TROUBLESHOOTING.md and
 SHARED_DATA_CONTRACT.md (no domain contract changes in this frontend batch).
-Commit only reviewed files and push feature/frontend-ui.
+Commit only reviewed files and submit an integration PR after review.
 
 ## Remaining integration
-- F-09: confirm teammate backend branch, final risk adapter, deployed API URL,
+- F-09: confirm deployed API URL,
   CORS, authentication configuration and required AWS services.
 - F-10: final accessibility, visual and failure-state review on integrated build.
 - F-11: Amplify deployment and three-minute demo.

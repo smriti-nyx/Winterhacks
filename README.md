@@ -64,3 +64,8 @@ Winterhacks/
 - Missing, stale, or contradictory feed data is treated as `unknown`, never silently reported as `on_time` or `safe`.
 - Recovery options are recommendations only; passengers must verify tickets and availability with the official rail operator.
 - **Never commit secrets, API keys, or AWS credentials.**
+
+
+## Fog Mode · Final frontend review · bb4d068
+
+Start the local API with npm run dev in backend. In frontend run VITE_API_BASE_URL=http://localhost:3001 npm run dev -- --port 5173 --strictPort. Open Journey Dashboard, Load demo and Severe delay. See [the demo guide](docs/DEMO_SCRIPT.md) and [deployment checks](docs/FRONTEND_DEPLOYMENT_CHECKLIST.md).

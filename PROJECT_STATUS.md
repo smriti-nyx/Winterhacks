@@ -28,3 +28,8 @@
 
 ## Next checkpoint
 Apply the F-04.1 patch in the real repository, review the diff, build/lint, and test locally. Commit only after approval. Next task: F-05 — functional multi-leg journey builder using shared contracts.
+
+
+## Fog Mode · Final frontend review · bb4d068
+
+Base bb4d068. Added demo loading, scenario controls and clearer transfer and alert presentation. Local demo uses simulated data. AWS verification pending.

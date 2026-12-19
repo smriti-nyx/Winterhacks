@@ -14,3 +14,8 @@ Record resolved errors, environment quirks, and AWS deployment issues here to av
 - Previous symptom: selecting Mumbai–Pune left Delhi–Kota–Mumbai details on screen. Demo data now drives the route; direct journeys show no transfer assessment, alert or recovery options.
 - The supplied ZIP has no Git metadata. Apply the provided patch with `git apply --check` first. Do not force-apply if teammates have modified the same files.
 - This environment's system Chromium wrapper lacked the actual binary. Temporary headless Chromium outside the project enabled the browser checks; no new project dependencies were added.
+
+
+## Fog Mode · Final frontend review · bb4d068
+
+If the demo fails, inspect localhost:3001/health. Expect simulator, external engine and local notifications. Restart Vite with VITE_API_BASE_URL=http://localhost:3001 if it targets a different server.

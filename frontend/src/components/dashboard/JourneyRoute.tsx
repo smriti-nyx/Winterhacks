@@ -47,7 +47,7 @@ export default function JourneyRoute({ journey, assessment }: JourneyRouteProps)
                 {transfer ? (
                   <div>
                     <strong>Transfer at {transfer.stationCode}</strong>
-                    <p>{transfer.effectiveBufferMinutes === null ? 'Effective window unavailable' : `${transfer.effectiveBufferMinutes} min available`} · {transfer.minimumRequiredMinutes} min required</p>
+                    <p>{transfer.effectiveBufferMinutes === null ? 'Effective window unavailable' : `${transfer.effectiveBufferMinutes} min window`} · {transfer.minimumRequiredMinutes} min required</p>
                   </div>
                 ) : <div><strong>Transfer details unavailable</strong></div>}
                 {riskLevel && <span className="wd-route-risk" data-risk={riskLevel}>{riskLevel} risk</span>}

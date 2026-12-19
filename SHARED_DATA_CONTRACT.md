@@ -9,3 +9,8 @@ The single authoritative TypeScript contract is `shared/src/contracts.ts`. This 
 - RiskAssessment currently requires missProbability. Architecture documentation disallows uncalibrated probabilities; resolve this jointly before API integration, never fabricate a numeric prediction in the dashboard.
 - F-05 and API integration: agree on creation payload and endpoint response shape with Developers 2 and 3; import shared contracts. Any contract change requires coordination and tests, not a frontend-only edit.
 - The F-04.1 patch does not modify shared/src/contracts.ts.
+
+
+## Fog Mode · Final frontend review · bb4d068
+
+No schema changes. Keep unavailable estimates distinct from zero. Use the backend transfer window and risk. Display provenance and simulation status independently.

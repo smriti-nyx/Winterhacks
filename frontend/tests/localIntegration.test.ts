@@ -23,9 +23,14 @@ test('local demo backend: create, assess scenarios, fetch journey, validate prov
   assert.equal(baseline.assessment.journeyId, journeyId)
   assert.equal(baselineJourney.legs[0].delayMinutes, 0)
   assert.equal(baselineJourney.legs.length, 2)
+  assert.equal(baseline.assessment.overallRisk, "LOW")
+  assert.equal(baselineJourney.transfers[0].effectiveBufferMinutes, 45)
 
   const severe = await assessJourneyResult(journeyId, 'missed_connection', url)
   const severeJourney = await getJourney(journeyId, url)
+  assert.equal(severe.assessment.overallRisk, "CRITICAL")
+  assert.equal(severeJourney.transfers[0].effectiveBufferMinutes, -10)
+  assert.equal(severe.recoveryOptions.length, 3)
   assert.ok((severeJourney.legs[0].delayMinutes ?? 0) > 0)
   assert.ok((severeJourney.transfers[0].effectiveBufferMinutes ?? Infinity) <
     (baselineJourney.transfers[0].effectiveBufferMinutes ?? -Infinity))
@@ -40,4 +45,12 @@ test('local demo backend: create, assess scenarios, fetch journey, validate prov
   assert.equal(missing.legs[0].provenance.status, 'MISSING')
   assert.equal(missing.legs[0].expectedArrival, null)
   assert.equal(missing.legs[0].delayMinutes, null)
+
+  // A second draft shares train 12004 and its service date with the outage.
+  const next = await createJourney(payload, url)
+  assert.notEqual(next.journeyId, journeyId)
+  await assessJourneyResult(next.journeyId, undefined, url)
+  const fresh = await getJourney(next.journeyId, url)
+  assert.notEqual(fresh.legs[1].provenance.status, 'MISSING')
+  assert.ok(fresh.legs[1].expectedDeparture)
 })

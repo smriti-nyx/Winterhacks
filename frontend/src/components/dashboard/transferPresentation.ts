@@ -18,12 +18,16 @@ export function getTransferDetails(journey: Journey, assessment: RiskAssessment,
     ? { max: required, value: Math.max(0, Math.min(effective, required)) }
     : null
 
+  const departureNote = effective !== null && incoming?.expectedArrival && outgoing?.expectedDeparture === null
+    ? `Departure estimate unavailable. Scheduled departure is ${formatExpectedTime(outgoing.scheduledDeparture)}. This window is provisional.`
+    : null
+
   const windowStatus = effective === null ? 'Effective transfer window unavailable'
     : effective < required ? 'Below transfer requirement'
       : 'Meets transfer requirement'
 
   return {
-    transfer, incoming, outgoing, assessmentRisk, meter, windowStatus,
+    transfer, incoming, outgoing, assessmentRisk, meter, windowStatus, departureNote,
     riskLevel: assessmentRisk?.riskLevel ?? transfer.riskLevel,
   }
 }

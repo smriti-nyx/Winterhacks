@@ -43,3 +43,8 @@ Browser automation was run in the isolated environment with temporary Chromium/P
 4. Open the landing page and check open dashboard, return to cover, mobile, selected journey, and nav.
 5. Review `git diff` from root, then stage intended changes and commit only with user approval. Suggested: `feat(frontend): redesign winter dashboard and preserve view state`.
 6. F-05: implement the multi-leg journey builder using the existing shared contract; coordinate input format with Developers 2 and 3.
+
+
+## Fog Mode · Final frontend review · bb4d068
+
+Review feature/final-frontend-polish against bb4d068. Use docs/DEMO_SCRIPT.md. Confirm local checks before commit. Coordinate cloud evidence with the backend owner.

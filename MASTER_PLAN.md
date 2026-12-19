@@ -123,3 +123,8 @@ Winterhacks/
 - [ ] AWS SAM infrastructure & Amplify deployment are configured and verified (or documented with exact manual steps if credentials are absent).
 - [ ] Production build succeeds with zero TypeScript/build errors.
 - [ ] `README.md` and `docs/` accurately reflect implemented functionality only.
+
+
+## Fog Mode · Final frontend review · bb4d068
+
+Rehearse the simulated transfer, then verify the six cloud services against docs/AWS_SERVICE_MATRIX.md.

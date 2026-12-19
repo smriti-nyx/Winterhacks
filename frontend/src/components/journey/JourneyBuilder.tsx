@@ -101,11 +101,15 @@ export default function JourneyBuilder({
         setCreatedId(null)
         setResult(null)
         setLegs(previous =>
-            previous.map(leg =>
-                leg.legId === id
-                    ? { ...leg, [field]: value }
-                    : leg,
-            ),
+            previous.map((leg, index) => {
+                if (leg.legId === id) return { ...leg, [field]: value }
+                const prior = previous[index - 1]
+                if (field === 'destinationStation' && prior?.legId === id &&
+                    (!leg.originStation.trim() || leg.originStation === prior.destinationStation)) {
+                    return { ...leg, originStation: value }
+                }
+                return leg
+            }),
         )
     }
 
@@ -115,7 +119,7 @@ export default function JourneyBuilder({
         setRequestError('')
         setCreatedId(null)
         setResult(null)
-        setLegs(previous => previous.length < 10 ? [...previous, createLeg()] : previous)
+        setLegs(previous => previous.length < 10 ? [...previous, { ...createLeg(), originStation: previous.at(-1)?.destinationStation ?? '' }] : previous)
     }
 
     function removeLeg(id: string) {
@@ -158,6 +162,11 @@ export default function JourneyBuilder({
 
                     setValidationErrors(nextErrors)
                     setReviewing(nextErrors.length === 0)
+                    requestAnimationFrame(() => {
+                        const section = document.querySelector<HTMLElement>(nextErrors.length ? '.jb-errors' : '.jb-review')
+                        section?.focus()
+                        section?.scrollIntoView({ block: 'nearest' })
+                    })
                 }}
             >
                 <fieldset disabled={submitting || assessing || loadingJourney} className="min-w-0 border-0 p-0 m-0">
@@ -306,7 +315,7 @@ export default function JourneyBuilder({
                 </div>
 
                 {validationErrors.length > 0 && (
-                    <section className="jb-errors" role="alert">
+                    <section className="jb-errors" tabIndex={-1} role="alert">
                         <h3>Please check your itinerary</h3>
                         <ul>
                             {validationErrors.map(error => (
@@ -317,7 +326,7 @@ export default function JourneyBuilder({
                 )}
 
                 {reviewing && (
-                    <section className="jb-review" role="status">
+                    <section className="jb-review" tabIndex={-1} role="status">
                         <h3>Journey draft</h3>
 
                         {legs.map(leg => (
@@ -325,11 +334,12 @@ export default function JourneyBuilder({
                                 {leg.trainNumber}: {leg.originStation.trim().toUpperCase()}
                                 {' → '}
                                 {leg.destinationStation.trim().toUpperCase()}
+                                <small>{leg.departureLocal.replace('T',' ')} – {leg.arrivalLocal.replace('T',' ')} IST</small>
                             </p>
                         ))}
 
                         <small>
-                            Draft validated locally. Use sample itineraries only. Open the assessed journey to view its overview on the dashboard.
+                            Simulated journey only. Create the journey, then check your connections.
                         </small>
                         <div className="jb-actions">
                             <button
@@ -379,7 +389,7 @@ export default function JourneyBuilder({
                                 )}
                             </div>
                         )}
-                        {requestError && <p className="jb-errors" role="alert">{requestError}</p>}
+                        {requestError && <p className="jb-errors" tabIndex={-1} role="alert">{requestError}</p>}
                     </section>
                 )}
                 </fieldset>

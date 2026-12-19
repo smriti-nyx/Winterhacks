@@ -83,3 +83,21 @@ test('expected timestamps are displayed in IST including midnight rollover', () 
   assert.equal(formatExpectedTime(null), 'Unavailable')
   assert.equal(formatExpectedTime('bad timestamp'), 'Unavailable')
 })
+
+test('KOTA missing departure keeps the backend window provisional without inventing a departure', () => {
+  const details = getTransferDetails({
+    ...journey,
+    legs: [
+      { ...journey.legs[0], expectedArrival: '2026-12-19T22:41:00.000Z' },
+      { ...journey.legs[1], scheduledDeparture: '2026-12-19T22:29:00.000Z',
+        expectedDeparture: null, expectedArrival: null, delayMinutes: null,
+        provenance: { ...provenance, status: 'MISSING' } },
+    ],
+    transfers: [{ ...transfer, scheduledBufferMinutes: 10, effectiveBufferMinutes: -12 }],
+  }, assessment, 'tr-1')!
+  assert.equal(details.transfer.effectiveBufferMinutes, -12)
+  assert.equal(details.riskLevel, 'HIGH')
+  assert.equal(details.outgoing?.expectedDeparture, null)
+  assert.match(details.departureNote!, /03:59 IST.*provisional/)
+  assert.equal(getTransferDetails(journey, assessment, 'tr-1')!.departureNote, null)
+})

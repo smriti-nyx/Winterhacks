@@ -98,3 +98,8 @@
 - [ ] 9.7 Verify SNS notifications
 - [ ] 9.8 Prepare repeatable demo scenarios & seed data
 - [ ] 9.9 Update `README.md`, `docs/`, and handoff files with deployed URLs and documented limitations
+
+
+## Fog Mode · Final frontend review · bb4d068
+
+F-10 frontend changes prepared. F-11 deployment checklist prepared. F-12 verify checkout test output and Safari. F-13 submission guides added. Cloud release pending.

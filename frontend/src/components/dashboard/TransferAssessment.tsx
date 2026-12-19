@@ -42,7 +42,9 @@ export default function TransferAssessment({ journey, assessment }: TransferAsse
                 value={details.meter.value}
                 aria-label={`Effective transfer window relative to required time at ${details.transfer.stationCode}`} />
             )}
-            <p className="wd-window-foot">{details.windowStatus}</p>
+            <p className="wd-window-foot">{(details.transfer.effectiveBufferMinutes ?? 0) < 0
+                ? 'The departure time used is before your estimated arrival.' : details.windowStatus}</p>
+            {details.departureNote && <p className="wd-window-sub">{details.departureNote}</p>}
           </>
         ) : (
           <><p className="wd-window-value">Direct</p><p className="wd-window-sub">No transfer window required.</p></>

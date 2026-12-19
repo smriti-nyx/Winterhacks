@@ -1,3 +1,5 @@
+import { buildCreateJourneyPayload } from '../components/journey/journeyDraft'
+import { createJourney } from '../services/journeyApi'
 import JourneyBuilder from '../components/journey/JourneyBuilder'
 import TransferAssessment from '../components/dashboard/TransferAssessment'
 import JourneyRoute from '../components/dashboard/JourneyRoute'
@@ -63,7 +65,8 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
     journey: Journey
     scenario?: SimulatorScenario
   }) | null>(null)
-  const [scenario, setScenario] = useState<SimulatorScenario>('on_time')
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoError, setDemoError] = useState('')
   const [simulating, setSimulating] = useState(false)
   const [simulationError, setSimulationError] = useState('')
   const [showBuilder, setShowBuilder] = useState(false)
@@ -97,17 +100,43 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
 
   function viewJourney(details: Journey, result: AssessJourneyResponse) {
     setViewedJourney({ journey: details, ...result })
-    setScenario('on_time')
+    setDemoError('')
     setSimulationError('')
     setActiveJourney('backend')
     setShowBuilder(false)
     requestAnimationFrame(() => navigate('My journeys'))
   }
 
-  async function runSimulation() {
+  async function demo() {
+    if (simulating || showBuilder) return
+    setSimulating(true)
+    setDemoBusy(true)
+    setDemoError('')
+    try {
+      const day = new Date(Date.now()+330*60000+2*86400000).toISOString().slice(0,10)
+      const leg = (trainNumber:string, originStation:string, destinationStation:string, start:string, end:string) => ({
+        legId:crypto.randomUUID(), trainNumber, originStation, destinationStation,
+        departureLocal:day+'T'+start, arrivalLocal:day+'T'+end, minimumTransferMinutes:'15'
+      })
+      const {journeyId} = await createJourney(buildCreateJourneyPayload([
+        leg('12301','NDLS','KOTA','07:00','11:00'),
+        leg('12004','KOTA','BCT','11:45','18:00')
+      ]))
+      const result = await assessJourneyResult(journeyId,'on_time')
+      const journey = await getJourney(journeyId)
+      setViewedJourney({journey,...result,scenario:'on_time'})
+      setActiveJourney('backend')
+      setActiveTab('Overview')
+      setSimulationError('')
+    } catch (e) {
+      setDemoError(e instanceof Error ? e.message : 'Could not load demo')
+    } finally { setSimulating(false); setDemoBusy(false) }
+  }
+
+  async function runSimulation(nextScenario: SimulatorScenario) {
     if (!selected || simulating) return
     const current = selected
-    const nextScenario = scenario
+
     setSimulating(true)
     setSimulationError('')
     try {
@@ -168,15 +197,21 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
         <main className="wd-main" id="fm-dashboard-overview" tabIndex={-1}>
           <div className="wd-intro">
             <div>
-              <span className="wd-mode"><span aria-hidden="true" /> {selected ? 'Backend demo journey' : 'Simulated sample data'}</span>
+              <span className="wd-mode"><span aria-hidden="true" /> {selected ? 'Simulated journey' : 'Simulated sample data'}</span>
               <h1>Your journey, <em>protected.</em></h1>
               <p>Know the connection. See the risk. Find a way forward.</p>
             </div>
-            <button type="button" className="wd-primary" disabled={simulating} onClick={() => setShowBuilder(true)}>
+            <div className="fm-actions">
+            <button className="fm-chip" disabled={simulating || showBuilder} onClick={demo}>
+              <TrainFront size={16}/> {demoBusy ? 'Loading…' : 'Load demo'}
+            </button>
+            <button type="button" className="wd-primary" disabled={simulating} onClick={() => { setShowBuilder(true); requestAnimationFrame(() => workspace.current?.querySelector<HTMLInputElement>('.jb-panel input')?.focus()) }}>
               <Plus size={19} aria-hidden="true" /> Plan a journey
             </button>
           </div>
 
+          </div>
+          {demoError && <p role="alert">{demoError}</p>}
           <div hidden={!showBuilder}>
             <JourneyBuilder
               onClose={() => setShowBuilder(false)}
@@ -187,19 +222,15 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
             <section className="wd-panel wd-simulator" aria-label="Delay simulator">
               <div>
                 <div className="wd-card-title"><Activity size={19} aria-hidden="true" /><h2>Delay simulator</h2></div>
-                <p>Simulated scenarios only. The backend recalculates and returns the updated journey.</p>
-                <p role="status">Displayed scenario: {simulatorScenarios.find(item => item.value === selected.scenario)?.label ?? 'Backend default'}{simulating ? ' · Updating…' : ''}</p>
+                <p role="status">{simulating ? 'Updating…' : 'Simulated · '+(simulatorScenarios.find(x => x.value === selected.scenario)?.label ?? 'Initial assessment')}</p>
               </div>
-              <div className="wd-simulator-controls">
-                <label>Scenario
-                  <select value={scenario} disabled={simulating}
-                    onChange={event => setScenario(event.target.value as SimulatorScenario)}>
-                    {simulatorScenarios.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-                  </select>
-                </label>
-                <button className="wd-primary" type="button" disabled={simulating || showBuilder} onClick={() => void runSimulation()}>
-                  {simulating ? 'Updating…' : 'Run simulation'}
-                </button>
+              <div className="fm-actions" role="group" aria-label="Choose a simulated delay">
+                {simulatorScenarios.map(x => (
+                  <button className="fm-chip" key={x.value} disabled={simulating || showBuilder}
+                    aria-pressed={selected.scenario === x.value} onClick={() => void runSimulation(x.value)}>
+                    {x.value === 'missed_connection' ? 'Severe delay' : x.value === 'delayed_incoming' ? 'Incoming delay' : x.label}
+                  </button>
+                ))}
               </div>
               {simulationError && <p role="alert" className="wd-simulator-error">{simulationError}</p>}
             </section>

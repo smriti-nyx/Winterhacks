@@ -16,12 +16,12 @@ export function RecoveryOptions({ options }: { options: RecoveryOption[] }) {
             <li key={option.optionId} className="wd-backend-option">
               <div className="wd-recovery-row">
                 <div className="wd-recovery-icon"><ArrowUpRight size={19} aria-hidden="true" /></div>
-                <div><strong>{option.summary}</strong><p>Estimated arrival: {formatExpectedTime(option.estimatedArrival)}</p></div>
+                <div><strong>{option.legs.map(l => l.trainName || l.trainNumber).join(' → ')}</strong><p>Estimated arrival: {formatExpectedTime(option.estimatedArrival)}</p></div>
                 <span className="wd-route-risk" data-risk={option.riskLevel}>{option.riskLevel} risk</span>
               </div>
               <p>Extra wait: {option.extraWaitMinutes} min (backend estimate)</p>
               <details><summary>View alternative train details</summary>
-                <ul>
+                <p>{option.summary}</p><ul>
                   {option.legs.map(leg => (
                     <li key={leg.legId}>
                       <strong>{leg.trainNumber} · {leg.originStation} → {leg.destinationStation}</strong>
@@ -45,7 +45,7 @@ export function ConnectionAlerts({ alerts }: { alerts: Alert[] }) {
   return (
     <section id="fm-dashboard-alerts" tabIndex={-1} className="wd-panel wd-alert" aria-label="Connection alerts">
       <div className="wd-section-head">
-        <div className="wd-card-title"><Bell size={19} aria-hidden="true" /><h2>Connection alerts</h2></div>
+        <div className="wd-card-title"><Bell size={19} aria-hidden="true" /><h2>Alert history</h2></div>
         <span>{alerts.length} in session</span>
       </div>
       {alerts.length ? <ul className="wd-backend-options">
@@ -57,7 +57,7 @@ export function ConnectionAlerts({ alerts }: { alerts: Alert[] }) {
           </li>
         ))}
       </ul> : <p className="wd-empty">No new alerts returned in this session. This does not mean the connection is safe.</p>}
-      <p className="wd-recovery-note">Alerts returned by the demo API. External notification delivery is not verified here.</p>
+      <p className="wd-recovery-note">Earlier simulations may appear here. External notification delivery is not verified here.</p>
     </section>
   )
 }
