@@ -1,8 +1,12 @@
 import JourneyBuilder from '../components/journey/JourneyBuilder'
 import TransferAssessment from '../components/dashboard/TransferAssessment'
 import JourneyRoute from '../components/dashboard/JourneyRoute'
+import DataTransparency from '../components/dashboard/DataTransparency'
+import { ConnectionAlerts, RecoveryOptions } from '../components/dashboard/RecoveryAndAlerts'
+import { mergeSessionAlerts } from '../components/dashboard/alertPresentation'
+import { assessJourneyResult, getJourney, simulatorScenarios, type SimulatorScenario } from '../services/journeyApi'
 import { useRef, useState } from 'react'
-import type { Journey, RiskAssessment } from '../../../shared/src/contracts'
+import type { AssessJourneyResponse, Journey } from '../../../shared/src/contracts'
 import {
   Activity, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Clock3,
   Compass, Database, LayoutGrid, Plus, Route, ShieldCheck, TrainFront,
@@ -55,10 +59,13 @@ interface DashboardProps {
 function Dashboard({ onReturnToLanding }: DashboardProps) {
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
   const [activeJourney, setActiveJourney] = useState<number | 'backend'>(1)
-  const [viewedJourney, setViewedJourney] = useState<{
+  const [viewedJourney, setViewedJourney] = useState<(AssessJourneyResponse & {
     journey: Journey
-    assessment: RiskAssessment
-  } | null>(null)
+    scenario?: SimulatorScenario
+  }) | null>(null)
+  const [scenario, setScenario] = useState<SimulatorScenario>('on_time')
+  const [simulating, setSimulating] = useState(false)
+  const [simulationError, setSimulationError] = useState('')
   const [showBuilder, setShowBuilder] = useState(false)
   const workspace = useRef<HTMLDivElement>(null)
   const journey = journeys.find((item) => item.id === activeJourney) ?? journeys[0]
@@ -88,11 +95,36 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
     ? backendJourney.transfers.length > 0 && backendAssessment.overallRisk !== 'LOW'
     : hasTransfer
 
-  function viewJourney(details: Journey, assessment: RiskAssessment) {
-    setViewedJourney({ journey: details, assessment })
+  function viewJourney(details: Journey, result: AssessJourneyResponse) {
+    setViewedJourney({ journey: details, ...result })
+    setScenario('on_time')
+    setSimulationError('')
     setActiveJourney('backend')
     setShowBuilder(false)
     requestAnimationFrame(() => navigate('My journeys'))
+  }
+
+  async function runSimulation() {
+    if (!selected || simulating) return
+    const current = selected
+    const nextScenario = scenario
+    setSimulating(true)
+    setSimulationError('')
+    try {
+      const result = await assessJourneyResult(current.journey.journeyId, nextScenario)
+      const details = await getJourney(current.journey.journeyId)
+      setViewedJourney({
+        journey: details,
+        ...result,
+        alerts: mergeSessionAlerts(current.alerts, result.alerts),
+        scenario: nextScenario,
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Simulation failed.'
+      setSimulationError(`${message} Showing the previous complete assessment; the backend may have changed. Retry to refresh.`)
+    } finally {
+      setSimulating(false)
+    }
   }
 
   function navigate(tab: Tab) {
@@ -140,7 +172,7 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               <h1>Your journey, <em>protected.</em></h1>
               <p>Know the connection. See the risk. Find a way forward.</p>
             </div>
-            <button type="button" className="wd-primary" onClick={() => setShowBuilder(true)}>
+            <button type="button" className="wd-primary" disabled={simulating} onClick={() => setShowBuilder(true)}>
               <Plus size={19} aria-hidden="true" /> Plan a journey
             </button>
           </div>
@@ -151,7 +183,28 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
               onViewJourney={viewJourney}
             />
           </div>
-          <div className="wd-grid">
+          {selected && (
+            <section className="wd-panel wd-simulator" aria-label="Delay simulator">
+              <div>
+                <div className="wd-card-title"><Activity size={19} aria-hidden="true" /><h2>Delay simulator</h2></div>
+                <p>Simulated scenarios only. The backend recalculates and returns the updated journey.</p>
+                <p role="status">Displayed scenario: {simulatorScenarios.find(item => item.value === selected.scenario)?.label ?? 'Backend default'}{simulating ? ' · Updating…' : ''}</p>
+              </div>
+              <div className="wd-simulator-controls">
+                <label>Scenario
+                  <select value={scenario} disabled={simulating}
+                    onChange={event => setScenario(event.target.value as SimulatorScenario)}>
+                    {simulatorScenarios.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  </select>
+                </label>
+                <button className="wd-primary" type="button" disabled={simulating || showBuilder} onClick={() => void runSimulation()}>
+                  {simulating ? 'Updating…' : 'Run simulation'}
+                </button>
+              </div>
+              {simulationError && <p role="alert" className="wd-simulator-error">{simulationError}</p>}
+            </section>
+          )}
+          <div className="wd-grid" aria-busy={simulating}>
             <section id="fm-dashboard-journeys" tabIndex={-1} className="wd-journey wd-panel" aria-label="Selected journey">
               <div className="wd-journey-image" aria-hidden="true" style={{ backgroundImage: `url("${dayStreet}")` }} />
               <div className="wd-journey-top">
@@ -169,13 +222,14 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
                   {viewedJourney && (
                     <button type="button" aria-pressed={activeJourney === 'backend'}
                       className={activeJourney === 'backend' ? 'is-selected' : ''}
-                      onClick={() => setActiveJourney('backend')}>My assessed journey</button>
+                      disabled={simulating} onClick={() => setActiveJourney('backend')}>My assessed journey</button>
                   )}
                   {journeys.map((item) => (
                     <button
                       type="button"
                       key={item.id}
                       aria-pressed={activeJourney === item.id}
+                      disabled={simulating}
                       onClick={() => setActiveJourney(item.id)}
                       className={activeJourney === item.id ? 'is-selected' : ''}
                     >{item.name}</button>
@@ -189,19 +243,10 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
                 <TransferAssessment key={selected.journey.journeyId}
                   journey={selected.journey} assessment={selected.assessment} />
                 <JourneyRoute journey={selected.journey} assessment={selected.assessment} />
-                <section className="wd-panel wd-recovery" aria-label="Recovery options">
-                  <div className="wd-card-title"><Compass size={19} aria-hidden="true" /><h2>Recovery options</h2></div>
-                  <p className="wd-empty">Recovery options have not been connected to this view yet.</p>
-                </section>
-                <section id="fm-dashboard-alerts" tabIndex={-1} className="wd-panel wd-alert" aria-label="Connection alerts">
-                  <div className="wd-card-title"><Bell size={19} aria-hidden="true" /><h2>Connection alerts</h2></div>
-                  <p className="wd-empty">Alerts have not been connected to this view yet.</p>
-                </section>
-                <section className="wd-panel wd-provenance" aria-label="Data transparency">
-                  <div className="wd-card-title"><Database size={19} aria-hidden="true" /><h2>Data transparency</h2></div>
-                  <p>Source: {selected.assessment.provenance.source} · {selected.assessment.provenance.isSimulated ? 'SIMULATED' : selected.assessment.provenance.status}</p>
-                  <span className="wd-source"><span aria-hidden="true" /> Demo workspace · Not for actual travel</span>
-                </section>
+                <RecoveryOptions options={selected.recoveryOptions} />
+                <ConnectionAlerts alerts={selected.alerts} />
+                <DataTransparency key={`provenance-${selected.journey.journeyId}-${selected.assessment.assessedAt}`}
+                  journey={selected.journey} assessment={selected.assessment} />
               </>
             ) : (
               <>

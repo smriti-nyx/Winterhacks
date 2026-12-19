@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Plus, TrainFront, Trash2, X } from 'lucide-react'
 import { buildCreateJourneyPayload, validateJourney, type DraftLeg } from './journeyDraft'
-import type { Journey, RiskAssessment } from '../../../../shared/src/contracts'
-import { assessJourney, createJourney, getJourney } from '../../services/journeyApi'
+import type { Journey, AssessJourneyResponse } from '../../../../shared/src/contracts'
+import { assessJourneyResult, createJourney, getJourney } from '../../services/journeyApi'
 import './JourneyBuilder.css'
 
 function createLeg(): DraftLeg {
@@ -19,7 +19,7 @@ function createLeg(): DraftLeg {
 
 interface JourneyBuilderProps {
     onClose: () => void
-    onViewJourney: (journey: Journey, assessment: RiskAssessment) => void
+    onViewJourney: (journey: Journey, result: AssessJourneyResponse) => void
 }
 
 export default function JourneyBuilder({
@@ -37,18 +37,22 @@ export default function JourneyBuilder({
     const [requestError, setRequestError] = useState('')
     const [createdId, setCreatedId] = useState<string | null>(null)
 
-    const [assessment, setAssessment] = useState<RiskAssessment | null>(null)
+    const [result, setResult] = useState<AssessJourneyResponse | null>(null)
+    const assessment = result?.assessment ?? null
     const [assessing, setAssessing] = useState(false)
 
     const [loadingJourney, setLoadingJourney] = useState(false)
 
     async function viewJourney() {
-        if (!createdId || !assessment || loadingJourney) return
+        if (!createdId || !result || loadingJourney) return
         setLoadingJourney(true)
         setRequestError('')
         try {
             const journey = await getJourney(createdId)
-            onViewJourney(journey, assessment)
+            onViewJourney(journey, result)
+            setCreatedId(null)
+            setResult(null)
+            setReviewing(false)
         } catch (error) {
             setRequestError(error instanceof Error ? error.message : 'Could not load journey details.')
         } finally {
@@ -61,7 +65,7 @@ export default function JourneyBuilder({
         setAssessing(true)
         setRequestError('')
         try {
-            setAssessment(await assessJourney(createdId))
+            setResult(await assessJourneyResult(createdId))
         } catch (error) {
             setRequestError(error instanceof Error ? error.message : 'Risk assessment failed.')
         } finally {
@@ -95,7 +99,7 @@ export default function JourneyBuilder({
         setValidationErrors([])
         setRequestError('')
         setCreatedId(null)
-        setAssessment(null)
+        setResult(null)
         setLegs(previous =>
             previous.map(leg =>
                 leg.legId === id
@@ -110,7 +114,7 @@ export default function JourneyBuilder({
         setValidationErrors([])
         setRequestError('')
         setCreatedId(null)
-        setAssessment(null)
+        setResult(null)
         setLegs(previous => previous.length < 10 ? [...previous, createLeg()] : previous)
     }
 
@@ -119,7 +123,7 @@ export default function JourneyBuilder({
         setValidationErrors([])
         setRequestError('')
         setCreatedId(null)
-        setAssessment(null)
+        setResult(null)
         setLegs(previous =>
             previous.length > 1
                 ? previous.filter(leg => leg.legId !== id)

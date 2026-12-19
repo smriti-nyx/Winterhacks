@@ -1,4 +1,4 @@
-import type { DataProvenance, Journey, JourneyLeg, RiskAssessment, RiskLevel, Transfer } from '../../../shared/src/contracts'
+import type { Alert, AssessJourneyResponse, DataProvenance, Journey, JourneyLeg, RecoveryOption, RiskAssessment, RiskLevel, Transfer } from '../../../shared/src/contracts'
 import type { CreateJourneyPayload } from '../components/journey/journeyDraft'
 
 function getApiBaseUrl(): string {
@@ -88,16 +88,39 @@ function isProvenance(source: unknown): source is DataProvenance {
     (source.note === undefined || typeof source.note === 'string')
 }
 
-// Only the assessment is consumed in F-06.1. Recovery and alerts are integrated later.
+// Scenario names are the backend simulator's public request values.
+export const simulatorScenarios = [
+  { value: 'on_time', label: 'On time' },
+  { value: 'delayed_incoming', label: 'Delayed incoming train' },
+  { value: 'sudden_delay', label: 'Sudden delay' },
+  { value: 'missed_connection', label: 'Severe delay / missed connection' },
+  { value: 'stale_data', label: 'Stale data' },
+  { value: 'missing_data', label: 'Missing data' },
+] as const
+export type SimulatorScenario = (typeof simulatorScenarios)[number]['value']
+
 export async function assessJourney(
   journeyId: string,
   baseUrl: string = getApiBaseUrl(),
 ): Promise<RiskAssessment> {
-  const data = await requestJson(`/journeys/${encodeURIComponent(journeyId)}/assess`, baseUrl, 'POST', {})
+  return (await assessJourneyResult(journeyId, undefined, baseUrl)).assessment
+}
+
+export async function assessJourneyResult(
+  journeyId: string,
+  scenario?: SimulatorScenario,
+  baseUrl: string = getApiBaseUrl(),
+): Promise<AssessJourneyResponse> {
+  const body = scenario ? { scenario, forceRefresh: true } : {}
+  const data = await requestJson(`/journeys/${encodeURIComponent(journeyId)}/assess`, baseUrl, 'POST', body)
   if (!isRecord(data) || !isAssessment(data.assessment, journeyId)) {
     throw new Error('Backend did not return a valid assessment for this journey.')
   }
-  return data.assessment
+  if (!Array.isArray(data.recoveryOptions) || !data.recoveryOptions.every(option => isRecovery(option, journeyId)) ||
+    !Array.isArray(data.alerts) || !data.alerts.every(alert => isAlert(alert, journeyId))) {
+    throw new Error('Backend returned invalid recovery options or alerts.')
+  }
+  return { assessment: data.assessment, recoveryOptions: data.recoveryOptions, alerts: data.alerts }
 }
 
 function isNumber(value: unknown): value is number {
@@ -143,4 +166,17 @@ export async function getJourney(
     throw new Error('Backend did not return valid journey details.')
   }
   return data
+}
+
+function isRecovery(value: unknown, journeyId: string): value is RecoveryOption {
+  return isRecord(value) && value.journeyId === journeyId && typeof value.optionId === 'string' &&
+    typeof value.summary === 'string' && isTimestamp(value.estimatedArrival) &&
+    isNumber(value.extraWaitMinutes) && isRiskLevel(value.riskLevel) &&
+    Array.isArray(value.legs) && value.legs.length > 0 && value.legs.every(isLeg)
+}
+
+function isAlert(value: unknown, journeyId: string): value is Alert {
+  return isRecord(value) && value.journeyId === journeyId && typeof value.alertId === 'string' &&
+    isRiskLevel(value.severity) && typeof value.title === 'string' && typeof value.message === 'string' &&
+    isTimestamp(value.createdAt) && typeof value.acknowledged === 'boolean'
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assessJourney, createJourney, getJourney } from '../src/services/journeyApi.ts'
+import { assessJourney, assessJourneyResult, createJourney, getJourney } from '../src/services/journeyApi.ts'
 import type { Journey, RiskAssessment } from '../../shared/src/contracts.ts'
 
 const timestamp = '2026-12-19T11:19:16.977Z'
@@ -104,4 +104,30 @@ test('GET preserves unknown estimates in a direct itinerary', async t => {
   }
   t.mock.method(globalThis, 'fetch', async () => Response.json(direct))
   assert.deepEqual(await getJourney('jrn-demo', base), direct)
+})
+
+const options = [{
+  optionId: 'option-1', journeyId: 'jrn-demo', summary: 'Simulated alternative',
+  estimatedArrival: timestamp, extraWaitMinutes: 15, riskLevel: 'LOW', legs: [journey.legs[1]],
+}]
+const alerts = [{
+  alertId: 'alert-1', journeyId: 'jrn-demo', severity: 'HIGH', title: 'Demo risk',
+  message: 'Backend risk message', createdAt: timestamp, acknowledged: false,
+}]
+
+test('scenario request uses backend values, forces refresh and retains all response fields', async t => {
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, base + '/journeys/jrn-demo/assess')
+    assert.deepEqual(JSON.parse(init.body), { scenario: 'missed_connection', forceRefresh: true })
+    return Response.json({ assessment, recoveryOptions: options, alerts })
+  })
+  assert.deepEqual(await assessJourneyResult('jrn-demo', 'missed_connection', base),
+    { assessment, recoveryOptions: options, alerts })
+})
+
+test('invalid recovery option or alert for another journey is rejected', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    assessment, recoveryOptions: options, alerts: [{ ...alerts[0], journeyId: 'different' }],
+  }))
+  await assert.rejects(assessJourneyResult('jrn-demo', undefined, base), /invalid recovery options or alerts/)
 })

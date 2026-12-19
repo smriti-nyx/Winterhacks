@@ -212,3 +212,46 @@
   .wd-route-endpoints { gap: 5px; }
   .wd-route-train { padding: 9px; }
 }
+
+/* Backend provenance and source age (a local display, not a live polling service). */
+.wd-backend-provenance { min-width: 0; }
+.wd-backend-provenance h3 { font-size: 12px; color: #e6f0f5; font-weight: 650; margin: 15px 0 8px; }
+.wd-provenance-status { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 10px; color: var(--wd-muted); }
+.wd-provenance-badge { padding: 4px 7px; border-radius: 6px; font-weight: 650; background: #344e5e; color: #e4f2fa; overflow-wrap: anywhere; }
+.wd-provenance-badge[data-status="LIVE"] { background: #244b40; color: #d0f5df; }
+.wd-provenance-badge[data-status="STALE"], .wd-provenance-badge[data-simulated="true"] { background: #57462c; color: #ffe0ad; }
+.wd-provenance-badge[data-status="MISSING"] { background: #542e33; color: #ffced0; }
+.wd-provenance-fields { margin: 8px 0 0; padding: 0; display: grid; gap: 5px; font-size: 11px; }
+.wd-provenance-fields > div { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr); align-items: baseline; gap: 8px; }
+.wd-provenance-fields dt { color: var(--wd-muted); }
+.wd-provenance-fields dd { margin: 0; color: #e9f4fb; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.wd-assessment-metadata { border-top: 1px solid var(--wd-frost); padding-top: 8px; }
+.wd-provenance-trains { display: grid; gap: 6px; }
+.wd-provenance-train { min-width: 0; border: 1px solid var(--wd-frost); border-radius: 9px; padding: 8px; background: rgba(13,29,42,.28); }
+.wd-provenance-train summary { cursor: pointer; font-size: 11px; color: #e9f4fb; overflow-wrap: anywhere; }
+.wd-provenance-train summary:focus-visible { outline: 2px solid #ffd297; outline-offset: 3px; }
+.wd-provenance-train-status { display: block; color: #d4e2eb; font-size: 10px; margin: 3px 0 0 12px; }
+.wd-provenance-train[open] summary { margin-bottom: 8px; }
+.wd-backend-provenance .wd-provenance-note { font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; margin: 8px 0; }
+@media (max-width: 400px) { .wd-provenance-fields > div { grid-template-columns: 1fr; gap: 2px; } .wd-provenance-fields dd { text-align: left; } }
+
+/* Demo scenario controls and backend-reported recovery and alerts. */
+.wd-simulator { margin-bottom: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.wd-simulator > div:first-child { flex: 1 1 220px; min-width: 0; }
+.wd-simulator p { color: var(--wd-muted); font-size: 12px; margin-top: 5px; }
+.wd-simulator-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; min-width: 0; }
+.wd-simulator-controls label { display: grid; gap: 4px; color: #e4f0f7; font-size: 11px; min-width: 0; }
+.wd-simulator-controls select { max-width: 100%; min-width: 0; color: #e6f0f8; background: #182b3b; border: 1px solid #7c99ac; border-radius: 8px; padding: 9px; font: inherit; }
+.wd-simulator-controls select:focus-visible { outline: 2px solid #ffd297; outline-offset: 2px; }
+.winter-dashboard button:disabled { opacity: .65; cursor: not-allowed; }
+.wd-simulator .wd-simulator-error { flex-basis: 100%; color: #ffced0; overflow-wrap: anywhere; }
+.wd-backend-options { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 10px; }
+.wd-backend-option { min-width: 0; border: 1px solid var(--wd-frost); border-radius: 10px; padding: 10px; background: rgba(13,29,42,.25); overflow-wrap: anywhere; }
+.wd-backend-option .wd-recovery-row { padding: 0 0 8px; align-items: flex-start; flex-wrap: wrap; }
+.wd-backend-option .wd-recovery-row > div:nth-child(2) { flex: 1 1 110px; }
+.wd-backend-option strong { font-size: 12px; }
+.wd-backend-option p { margin-top: 5px; font-size: 11px; color: var(--wd-muted); line-height: 1.5; }
+.wd-backend-option details { margin-top: 8px; font-size: 11px; color: #d5e6ef; }
+.wd-backend-option summary { cursor: pointer; }
+.wd-backend-option details ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 7px; }
+@media (max-width: 400px) { .wd-simulator-controls, .wd-simulator-controls label { width: 100%; } }
