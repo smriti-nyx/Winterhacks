@@ -184,6 +184,20 @@ function getDefaultService(): JourneyApiService {
   return defaultService;
 }
 
+export function stripStagePrefix(rawPath: string, stage?: string): string {
+  if (!stage || stage === '$default') {
+    return rawPath;
+  }
+  const prefix = `/${stage}`;
+  if (rawPath === prefix) {
+    return '/';
+  }
+  if (rawPath.startsWith(`${prefix}/`)) {
+    return rawPath.slice(prefix.length);
+  }
+  return rawPath;
+}
+
 /**
  * AWS Lambda HTTP API v2 handler for `/journeys` routes.
  */
@@ -191,7 +205,8 @@ export async function handler(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext?.http?.method ?? 'GET';
-  const path = event.rawPath ?? '/';
+  const rawPath = event.rawPath ?? '/';
+  const path = stripStagePrefix(rawPath, event.requestContext?.stage);
   const bodyText =
     event.body && event.isBase64Encoded
       ? Buffer.from(event.body, 'base64').toString('utf8')

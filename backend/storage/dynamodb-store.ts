@@ -251,15 +251,15 @@ export class DynamoDbFogModeStore implements FogModeStore {
         TableName: this.tables.alertsTable,
         KeyConditionExpression:
           'journeyId = :jid AND #sk >= :since',
-        FilterExpression: 'deduplicationKey = :dk',
+        FilterExpression: 'deduplicationKey = :dk AND deliveryStatus <> :failed',
         ExpressionAttributeNames: { '#sk': 'createdAt#alertId' },
         ExpressionAttributeValues: {
           ':jid': journeyId,
           ':since': sinceIso,
           ':dk': deduplicationKey,
+          ':failed': 'failed',
         },
         ScanIndexForward: false,
-        Limit: 1,
       }),
     );
     return (res.Items?.[0] as StoredAlertRecord | undefined) ?? null;

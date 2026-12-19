@@ -1,4 +1,5 @@
 import type { ISOTimestamp } from '../../shared/src/contracts.ts';
+import { parseIsoTimestampMs } from '../shared/time.ts';
 import type {
   FogModeStore,
   RiskAssessmentRecord,
@@ -101,11 +102,18 @@ export class InMemoryFogModeStore implements FogModeStore {
     sinceIso: ISOTimestamp,
   ): Promise<StoredAlertRecord | null> {
     const list = this.alerts.get(journeyId) ?? [];
+    const sinceMs = parseIsoTimestampMs(sinceIso);
     for (let i = list.length - 1; i >= 0; i -= 1) {
       const item = list[i];
+      const createdMs = parseIsoTimestampMs(item.createdAt);
+      const isRecent =
+        sinceMs !== null && createdMs !== null
+          ? createdMs >= sinceMs
+          : item.createdAt >= sinceIso;
+
       if (
         item.deduplicationKey === deduplicationKey &&
-        item.createdAt >= sinceIso &&
+        isRecent &&
         item.deliveryStatus !== 'failed'
       ) {
         return structuredClone(item);

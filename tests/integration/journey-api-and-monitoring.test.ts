@@ -10,6 +10,7 @@ import {
   SimulatorTrainProviderAdapter,
   routeJourneyRequest,
   runMonitoringCycle,
+  stripStagePrefix,
 } from '../../backend/index.ts';
 import { createLocalServer } from '../../backend/local-server.ts';
 
@@ -146,6 +147,31 @@ describe('Integration: Journey API lifecycle & authorization', () => {
     });
     assert.equal(patchRes.statusCode, 200);
     assert.equal(JSON.parse(patchRes.body!).status, 'cancelled');
+
+    // 8. Reject malformed expectedArrival in POST /journeys
+    const badExpectedArrival = await routeJourneyRequest({
+      method: 'POST',
+      path: '/journeys',
+      userId: 'user-a',
+      bodyText: JSON.stringify({
+        legs: [
+          {
+            ...buildSampleCreateBody().legs[0],
+            expectedArrival: 'invalid-timestamp',
+          },
+        ],
+      }),
+      service,
+    });
+    assert.equal(badExpectedArrival.statusCode, 400);
+
+    // 9. API Gateway stage prefix stripping
+    assert.equal(stripStagePrefix('/dev/journeys', 'dev'), '/journeys');
+    assert.equal(
+      stripStagePrefix('/prod/journeys/j-1/risks', 'prod'),
+      '/journeys/j-1/risks',
+    );
+    assert.equal(stripStagePrefix('/journeys', '$default'), '/journeys');
   });
 });
 
@@ -214,6 +240,119 @@ describe('Integration: Monitoring cycle & alert deduplication', () => {
 
     const savedAlerts = await store.listAlerts('mon-journey-01');
     assert.equal(savedAlerts.length, 2);
+
+    // Timezone-mixed deduplication check (+05:30 vs Z)
+    const tzDedup = await store.findRecentAlertByDeduplicationKey(
+      'mon-journey-01',
+      savedAlerts[0].deduplicationKey,
+      '2026-12-18T19:51:00+05:30', // == 14:21Z
+    );
+    assert.notEqual(tzDedup, null);
+  });
+
+  it('targets the impacted second transfer on a 3-leg journey when calling getJourneyAlternatives', async () => {
+    const store = new InMemoryFogModeStore();
+    const simProvider = new SimulatorTrainProviderAdapter({ scenarioId: 'train_on_time' });
+    // Custom provider preserving user-supplied legs and returning JHS->BPL alternative
+    const customProvider = {
+      providerName: 'custom-test-provider',
+      isSimulated: true,
+      refreshLeg: async (leg: any) => leg,
+      findAlternativeLegs: async (fromStation: string, toStation: string) => {
+        if (fromStation === 'JHS' && toStation === 'BPL') {
+          return [
+            [
+              {
+                legId: 'alt-jhs-bpl',
+                trainNumber: '12616',
+                trainName: 'Grand Trunk Link',
+                originStation: 'JHS',
+                destinationStation: 'BPL',
+                scheduledDeparture: '2026-12-18T18:10:00Z',
+                scheduledArrival: '2026-12-18T20:20:00Z',
+                expectedDeparture: '2026-12-18T18:10:00Z',
+                expectedArrival: '2026-12-18T20:20:00Z',
+                delayMinutes: 0,
+                provenance: {
+                  source: 'fog-mode-simulator',
+                  status: 'SIMULATED' as const,
+                  isSimulated: true,
+                  fetchedAt: '2026-12-18T14:45:00Z',
+                  sourceTimestamp: '2026-12-18T14:44:00Z',
+                },
+              },
+            ],
+          ];
+        }
+        return simProvider.findAlternativeLegs(fromStation, toStation, '2026-12-18T14:45:00Z');
+      },
+    };
+
+    const notificationService = new NotificationService(
+      store,
+      new InMemoryAlertPublisher(),
+    );
+    const service = new JourneyApiService({
+      store,
+      provider: customProvider,
+      notificationService,
+    });
+
+    const simProv = {
+      source: 'fog-mode-simulator',
+      status: 'SIMULATED' as const,
+      isSimulated: true,
+      fetchedAt: '2026-12-18T14:45:00Z',
+      sourceTimestamp: '2026-12-18T14:44:00Z',
+    };
+
+    await service.createJourney('user-3leg', {
+      journeyId: 'j-3leg-api',
+      legs: [
+        {
+          legId: 'l1',
+          trainNumber: '12051',
+          originStation: 'NDLS',
+          destinationStation: 'AGC',
+          scheduledDeparture: '2026-12-18T12:00:00Z',
+          scheduledArrival: '2026-12-18T14:00:00Z',
+          expectedDeparture: '2026-12-18T12:00:00Z',
+          expectedArrival: '2026-12-18T14:00:00Z',
+          delayMinutes: 0,
+          provenance: simProv,
+        },
+        {
+          legId: 'l2',
+          trainNumber: '22415',
+          originStation: 'AGC',
+          destinationStation: 'JHS',
+          scheduledDeparture: '2026-12-18T14:40:00Z', // 40m window -> SAFE
+          scheduledArrival: '2026-12-18T17:00:00Z',
+          expectedDeparture: '2026-12-18T14:40:00Z',
+          expectedArrival: '2026-12-18T17:35:00Z', // +35m delay -> misses l3
+          delayMinutes: 35,
+          provenance: simProv,
+        },
+        {
+          legId: 'l3',
+          trainNumber: '12951',
+          originStation: 'JHS',
+          destinationStation: 'BPL',
+          scheduledDeparture: '2026-12-18T17:40:00Z',
+          scheduledArrival: '2026-12-18T20:00:00Z',
+          expectedDeparture: '2026-12-18T17:40:00Z',
+          expectedArrival: '2026-12-18T20:00:00Z',
+          delayMinutes: 0,
+          provenance: simProv,
+        },
+      ],
+    });
+
+    const altRes = await service.getJourneyAlternatives('user-3leg', 'j-3leg-api');
+    assert.equal(altRes.recoveryNeeded, true);
+    assert.equal(altRes.impactedStationCode, 'JHS');
+    assert.equal(altRes.recoveryOptions.length, 1);
+    assert.equal(altRes.recoveryOptions[0].legs[0].trainNumber, '12616');
   });
 });
 

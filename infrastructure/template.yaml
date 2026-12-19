@@ -153,7 +153,7 @@ Resources:
     Properties:
       FunctionName: !Sub fog-mode-journeys-api-${StageName}
       CodeUri: ../
-      Handler: backend/functions/journeys/handler.handler
+      Handler: handler.handler
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref JourneysTable
@@ -227,6 +227,8 @@ Resources:
         Minify: true
         Target: es2023
         Sourcemap: true
+        External:
+          - '@aws-sdk/*'
         EntryPoints:
           - backend/functions/journeys/handler.ts
 
@@ -235,7 +237,7 @@ Resources:
     Properties:
       FunctionName: !Sub fog-mode-monitor-${StageName}
       CodeUri: ../
-      Handler: backend/functions/monitor/handler.handler
+      Handler: handler.handler
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref JourneysTable
@@ -269,6 +271,8 @@ Resources:
         Minify: true
         Target: es2023
         Sourcemap: true
+        External:
+          - '@aws-sdk/*'
         EntryPoints:
           - backend/functions/monitor/handler.ts
 

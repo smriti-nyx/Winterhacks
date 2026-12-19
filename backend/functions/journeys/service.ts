@@ -321,12 +321,28 @@ export class JourneyApiService {
     const record = await this.requireAuthorizedJourney(userId, journeyId);
 
     const legs = record.journey.legs;
-    const firstTransfer = record.journey.transfers[0];
+    const impactedEval =
+      risks.evaluation.transferEvaluations.find((ev) =>
+        ev.connectionStatus === 'HIGH_RISK' ||
+        ev.connectionStatus === 'MISSED' ||
+        ev.connectionStatus === 'UNKNOWN',
+      ) ?? risks.evaluation.transferEvaluations[0];
+
+    const impactedIncomingLeg = impactedEval
+      ? legs.find((l) => l.legId === impactedEval.fromLegId)
+      : legs[0];
+
     const fromStation =
-      firstTransfer?.stationCode ?? legs[0]?.originStation ?? '';
+      impactedEval?.stationCode ??
+      record.journey.transfers[0]?.stationCode ??
+      legs[0]?.originStation ??
+      '';
     const toStation = legs[legs.length - 1]?.destinationStation ?? '';
     const afterTime =
-      legs[0]?.expectedArrival ?? legs[0]?.scheduledArrival ?? now;
+      impactedEval?.predictedArrivalAt ??
+      impactedIncomingLeg?.expectedArrival ??
+      impactedIncomingLeg?.scheduledArrival ??
+      now;
 
     const candidateLegs = await this.provider.findAlternativeLegs(
       fromStation,

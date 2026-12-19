@@ -89,6 +89,32 @@ export function validateLegs(legs: unknown): JourneyLeg[] {
       );
     }
 
+    let expectedDeparture: string | null = null;
+    if (raw.expectedDeparture !== undefined && raw.expectedDeparture !== null) {
+      if (
+        typeof raw.expectedDeparture !== 'string' ||
+        parseIsoTimestampMs(raw.expectedDeparture) === null
+      ) {
+        throw new JourneyValidationError(
+          `Leg "${legId}" expectedDeparture must be null or a valid ISO-8601 timestamp with timezone.`,
+        );
+      }
+      expectedDeparture = raw.expectedDeparture.trim();
+    }
+
+    let expectedArrival: string | null = null;
+    if (raw.expectedArrival !== undefined && raw.expectedArrival !== null) {
+      if (
+        typeof raw.expectedArrival !== 'string' ||
+        parseIsoTimestampMs(raw.expectedArrival) === null
+      ) {
+        throw new JourneyValidationError(
+          `Leg "${legId}" expectedArrival must be null or a valid ISO-8601 timestamp with timezone.`,
+        );
+      }
+      expectedArrival = raw.expectedArrival.trim();
+    }
+
     const provenance = raw.provenance ?? {
       source: 'user-submitted-schedule',
       status: 'MISSING',
@@ -106,8 +132,8 @@ export function validateLegs(legs: unknown): JourneyLeg[] {
       destinationStation,
       scheduledDeparture,
       scheduledArrival,
-      expectedDeparture: raw.expectedDeparture ?? null,
-      expectedArrival: raw.expectedArrival ?? null,
+      expectedDeparture,
+      expectedArrival,
       delayMinutes:
         typeof raw.delayMinutes === 'number' && Number.isFinite(raw.delayMinutes)
           ? raw.delayMinutes
