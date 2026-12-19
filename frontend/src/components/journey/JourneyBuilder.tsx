@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Plus, TrainFront, Trash2, X } from 'lucide-react'
 import { buildCreateJourneyPayload, validateJourney, type DraftLeg } from './journeyDraft'
-import { createJourney } from '../../services/journeyApi'
+import type { RiskAssessment } from '../../../../shared/src/contracts'
+import { assessJourney, createJourney } from '../../services/journeyApi'
 import './JourneyBuilder.css'
 
 function createLeg(): DraftLeg {
@@ -34,6 +35,22 @@ export default function JourneyBuilder({
     const [requestError, setRequestError] = useState('')
     const [createdId, setCreatedId] = useState<string | null>(null)
 
+    const [assessment, setAssessment] = useState<RiskAssessment | null>(null)
+    const [assessing, setAssessing] = useState(false)
+
+    async function requestAssessment() {
+        if (!createdId || assessing || assessment) return
+        setAssessing(true)
+        setRequestError('')
+        try {
+            setAssessment(await assessJourney(createdId))
+        } catch (error) {
+            setRequestError(error instanceof Error ? error.message : 'Risk assessment failed.')
+        } finally {
+            setAssessing(false)
+        }
+    }
+
     async function submitJourney() {
         const nextErrors = validateJourney(legs)
         setValidationErrors(nextErrors)
@@ -60,6 +77,7 @@ export default function JourneyBuilder({
         setValidationErrors([])
         setRequestError('')
         setCreatedId(null)
+        setAssessment(null)
         setLegs(previous =>
             previous.map(leg =>
                 leg.legId === id
@@ -74,6 +92,7 @@ export default function JourneyBuilder({
         setValidationErrors([])
         setRequestError('')
         setCreatedId(null)
+        setAssessment(null)
         setLegs(previous => previous.length < 10 ? [...previous, createLeg()] : previous)
     }
 
@@ -82,6 +101,7 @@ export default function JourneyBuilder({
         setValidationErrors([])
         setRequestError('')
         setCreatedId(null)
+        setAssessment(null)
         setLegs(previous =>
             previous.length > 1
                 ? previous.filter(leg => leg.legId !== id)
@@ -100,7 +120,7 @@ export default function JourneyBuilder({
                 <button
                     type="button"
                     onClick={onClose}
-                    disabled={submitting}
+                    disabled={submitting || assessing}
                     aria-label="Close journey builder"
                     className="jb-icon-button"
                 >
@@ -118,7 +138,7 @@ export default function JourneyBuilder({
                     setReviewing(nextErrors.length === 0)
                 }}
             >
-                <fieldset disabled={submitting} className="min-w-0 border-0 p-0 m-0">
+                <fieldset disabled={submitting || assessing} className="min-w-0 border-0 p-0 m-0">
                 {legs.map((leg, index) => (
                     <div key={leg.legId}>
 
@@ -287,8 +307,7 @@ export default function JourneyBuilder({
                         ))}
 
                         <small>
-                            Draft validated locally. Demo creation does not assess connection risk yet.
-                            Use sample itineraries only.
+                            Draft validated locally. Use sample itineraries only. The dashboard below still shows separate sample data.
                         </small>
                         <div className="jb-actions">
                             <button
@@ -301,7 +320,32 @@ export default function JourneyBuilder({
                             </button>
                         </div>
                         {createdId && (
-                            <p role="status">Backend journey ID: {createdId}. Risk assessment pending.</p>
+                            <div>
+                                <p>Backend journey ID: {createdId}.</p>
+                                <div className="jb-actions">
+                                    <button
+                                        type="button"
+                                        className="jb-primary"
+                                        disabled={assessing || assessment !== null}
+                                        onClick={() => void requestAssessment()}
+                                    >
+                                        {assessing ? 'Assessing connection…' : assessment ? 'Assessment received' : 'Assess connection risk'}
+                                    </button>
+                                </div>
+                                {assessment && (
+                                    <section aria-label="Backend risk assessment">
+                                        <h3>Connection risk: {assessment.overallRisk}</h3>
+                                        <p>Reported confidence: {Math.round(assessment.confidence * 100)}%</p>
+                                        {assessment.transferRisks.length === 0 && <p>No transfer risks returned.</p>}
+                                        {assessment.transferRisks.map(risk => (
+                                            <p key={risk.transferId}>{risk.transferId}: {risk.riskLevel} — {risk.reason}</p>
+                                        ))}
+                                        <p>Source: {assessment.provenance.source} · {assessment.provenance.isSimulated ? 'SIMULATED' : assessment.provenance.status}</p>
+                                        <p>Demo assessment — do not rely on it for actual travel.</p>
+                                        {assessment.provenance.note && <p>{assessment.provenance.note}</p>}
+                                    </section>
+                                )}
+                            </div>
                         )}
                         {requestError && <p className="jb-errors" role="alert">{requestError}</p>}
                     </section>
