@@ -1,3 +1,4 @@
+import { authHeaders } from './session.ts'
 import type { Alert, AssessJourneyResponse, DataProvenance, Journey, JourneyLeg, RecoveryOption, RiskAssessment, RiskLevel, Transfer } from '../../../shared/src/contracts'
 import type { CreateJourneyPayload } from '../components/journey/journeyDraft'
 
@@ -16,8 +17,9 @@ async function requestJson(
   try {
     const response = await fetch(`${baseUrl.replace(/\/+$/, '')}${path}`, {
       method,
+      redirect: 'error',
+      headers: { ...await authHeaders(baseUrl), ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
       ...(method === 'POST' ? {
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       } : {}),
       signal: controller.signal,

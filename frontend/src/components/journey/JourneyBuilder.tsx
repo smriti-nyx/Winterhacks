@@ -170,6 +170,19 @@ export default function JourneyBuilder({
                 }}
             >
                 <fieldset disabled={submitting || assessing || loadingJourney} className="min-w-0 border-0 p-0 m-0">
+                {legs.length === 2 && legs.every(leg => !leg.trainNumber && !leg.originStation &&
+                  !leg.destinationStation && !leg.departureLocal && !leg.arrivalLocal && leg.minimumTransferMinutes === '15') && (
+                    <button type="button" className="jb-secondary" onClick={() => {
+                        const day = new Date(Date.now() + (1440 + 330) * 60000).toISOString().slice(0, 10)
+                        setValidationErrors([])
+                        setLegs([
+                            { ...createLeg(), trainNumber: '12301', originStation: 'NDLS', destinationStation: 'KOTA',
+                              departureLocal: day + 'T06:00', arrivalLocal: day + 'T11:00' },
+                            { ...createLeg(), trainNumber: '12004', originStation: 'KOTA', destinationStation: 'BCT',
+                              departureLocal: day + 'T11:45', arrivalLocal: day + 'T19:00' },
+                        ])
+                    }}>Load sample journey · 45 min at KOTA</button>
+                )}
                 {legs.map((leg, index) => (
                     <div key={leg.legId}>
 

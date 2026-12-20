@@ -1,3 +1,4 @@
+import { signedInMode, signOut } from '../services/session'
 import { buildCreateJourneyPayload } from '../components/journey/journeyDraft'
 import { createJourney } from '../services/journeyApi'
 import JourneyBuilder from '../components/journey/JourneyBuilder'
@@ -198,6 +199,7 @@ function Dashboard({ onReturnToLanding }: DashboardProps) {
           <div className="wd-intro">
             <div>
               <span className="wd-mode"><span aria-hidden="true" /> {selected ? 'Simulated journey' : 'Simulated sample data'}</span>
+              {signedInMode() && <button type="button" className="wd-cover" onClick={() => void signOut()}>Sign out</button>}
               <h1>Your journey, <em>protected.</em></h1>
               <p>Know the connection. See the risk. Find a way forward.</p>
             </div>
