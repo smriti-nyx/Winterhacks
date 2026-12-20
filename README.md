@@ -1,71 +1,78 @@
 # Fog Mode
 
-**Your intelligent railway connection guardian.**
+**Will I make my next train?** Fog Mode helps passengers answer that question when winter fog delays part of a multi-train journey. It compares the time left between trains with the time needed to change platforms, flags the connection most at risk and suggests later services.
 
-Fog Mode is a predictive railway connection-protection platform. It evaluates multi-leg rail itineraries, predicts when an incoming delay threatens a passenger's connecting train, explains the exact buffer math and data freshness, sends deduplicated proactive alerts, and ranks feasible recovery alternatives.
+Built for Winter Hacks 2026. The working demo runs locally with simulated trains, in-memory storage and in-app alerts. No AWS account is needed for the local demo. Cloud deployment and live railway feeds are outside this demonstration.
 
-> Don't just track a delay. Protect the rest of your journey.
+## Try it locally
 
----
+Use Node.js 24, npm, Bash and curl. From the repository root, run
 
-## Project Status
-
-- **Current Phase:** Phase 0 — Project Initialization (in progress)
-- **Progress Tracking:** See [`MASTER_PLAN.md`](MASTER_PLAN.md), [`TASK_LEDGER.md`](TASK_LEDGER.md), [`PROJECT_STATUS.md`](PROJECT_STATUS.md), and [`SESSION_HANDOFF.md`](SESSION_HANDOFF.md).
-
----
-
-## Core Capabilities (Target Architecture)
-
-1. **Multi-Leg Journey Builder:** Configure train legs, transfer stations, platform-change status, walking time assumptions, and accessibility needs.
-2. **Connection Risk Engine (Core IP):** Deterministic buffer calculation:
-   `Buffer = Connecting departure - Predicted arrival - Estimated transfer time`
-   Classified into configurable `safe`, `watch`, `high`, and `missed` bands (plus explicit `unknown` / `stale` states when evidence is insufficient).
-3. **Train Data Provider Adapter & Simulator:** Provider-independent interface supporting a deterministic 7-scenario simulator (with explicit `SIMULATED` labelling) and optional live adapters.
-4. **Proactive Monitoring & Alerts:** AWS EventBridge Scheduler + Lambda + SNS + DynamoDB alert deduplication.
-5. **Recovery Planner:** Discovers and ranks later feasible services with honest source/freshness labels and operator-verification disclaimers.
-
----
-
-## Repository Structure
-
-```text
-Winterhacks/
-├── frontend/               # React + TypeScript + Vite + Tailwind CSS app
-├── backend/                # TypeScript AWS Lambda handlers, providers, shared domain
-├── infrastructure/         # AWS SAM IaC (API Gateway, Lambda, DynamoDB, EventBridge, SNS, IAM)
-├── tests/                  # Unit and integration tests
-├── docs/                   # Architecture, project details, API, DB schema, deployment guide
-├── MASTER_PLAN.md
-├── TASK_LEDGER.md
-├── PROJECT_STATUS.md
-├── SESSION_HANDOFF.md
-├── DECISIONS.md
-├── CHANGELOG.md
-├── TROUBLESHOOTING.md
-└── .env.example
+```bash
+bash demo.sh
 ```
 
----
+The first run downloads dependencies. Open [localhost:5173](http://localhost:5173) and keep the terminal running. The API listens on [127.0.0.1:3001](http://127.0.0.1:3001/health). Stop with Control-C. Restarting clears local journeys.
 
-## Documentation
+1. Open the dashboard. The initial cards are illustrative samples.
+2. Choose **Plan a journey → Load sample journey → Review journey → Create demo journey → Assess connection risk → View journey on dashboard**.
+3. In the delay simulator, compare **On time**, **Sudden delay** and **Severe delay / missed connection**. Inspect the transfer window, risk explanation, alerts and suggested alternatives.
+4. Try **Stale data** and **Missing data**. Check the source status and how the app handles unavailable estimates. Return to **On time**.
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System architecture, domain model, DynamoDB tables, API contract, and security principles
-- [`docs/PROJECT_DETAILS.md`](docs/PROJECT_DETAILS.md) — Product vision, differentiators, MVP scope, and demo storyline
-- [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) — REST API endpoint specifications
-- [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) — DynamoDB table keys, GSIs, and attributes
-- [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md) — Local development and AWS SAM / Amplify deployment guide
+## Why a train can still be at the station and out of reach
 
----
+On the simulated Delhi–Kota–Mumbai route, the connection leaves Kota at 11:45 IST. Changing trains takes 15 minutes. Arriving at 11:35 leaves ten minutes between trains, so the passenger is already five minutes short.
 
-## Data Integrity Commitment
+**Transfer window** = connecting departure − incoming arrival
 
-- Simulated data is **always** visibly labelled as simulated (`isSimulated: true`).
-- Missing, stale, or contradictory feed data is treated as `unknown`, never silently reported as `on_time` or `safe`.
-- Recovery options are recommendations only; passengers must verify tickets and availability with the official rail operator.
-- **Never commit secrets, API keys, or AWS credentials.**
+**Usable margin** = transfer window − required transfer time
 
+| Scenario | Arrival at Kota | Window | Usable margin | Risk |
+| --- | --- | ---: | ---: | --- |
+| On time | 11:00 | 45 min | +30 min | Low |
+| Delayed incoming | 11:22 | 23 min | +8 min | Medium |
+| Sudden delay | 11:35 | 10 min | −5 min | Critical |
+| Severe delay | 11:55 | −10 min | −25 min | Critical |
 
-## Fog Mode · Final frontend review · bb4d068
+The other two scenarios model stale and missing observations. Missing estimates stay unavailable. The engine uses deterministic rules. Its output is a simulation, and passengers should confirm schedules, seat availability and tickets with the operator.
 
-Start the local API with npm run dev in backend. In frontend run VITE_API_BASE_URL=http://localhost:3001 npm run dev -- --port 5173 --strictPort. Open Journey Dashboard, Load demo and Severe delay. See [the demo guide](docs/DEMO_SCRIPT.md) and [deployment checks](docs/FRONTEND_DEPLOYMENT_CHECKLIST.md).
+## Architecture and AWS
+
+The React and TypeScript dashboard calls a local HTTP server that invokes the same API handlers packaged for Lambda. Shared TypeScript contracts connect the two. A provider supplies simulated observations. The risk engine evaluates each transfer, the recovery planner ranks reachable options, and the alert service suppresses repeated warnings.
+
+| Component | Local demo | AWS configuration |
+| --- | --- | --- |
+| Client | Vite, React and Tailwind CSS | [Amplify build configuration](amplify.yml) |
+| API | Node.js with local identity | API Gateway and Lambda with an existing Cognito user pool |
+| State | In memory | DynamoDB tables for journeys, snapshots, assessments and alerts |
+| Monitoring | User-triggered assessments | EventBridge schedule, disabled by default |
+| Alerts | In-app session history | SNS integration for opted-in notifications |
+
+The [AWS SAM template](infrastructure/template.yaml) defines six Lambda functions for health, creation, retrieval, assessment, recovery and monitoring. The [bundle checks](scripts/f11-bundles.mjs) load the built handlers locally. They verify public health access and rejection of unauthenticated requests on four protected routes. The scheduled handler is checked for an export only. These checks do not establish cloud connectivity, actual sign-in or message delivery.
+
+## Reproduce the checks
+
+Stop the demo first so port 3001 is free. Run either command from the project root.
+
+```bash
+# TypeScript, builds, lint and tests including local API integration
+bash demo.sh --check
+
+# Repeat those checks, lint the SAM template, build and inspect the Lambda bundles
+# Requires AWS SAM CLI and esbuild (available with the backend dependencies)
+bash scripts/f11-check.sh
+```
+
+The integration build at `b6eecf3` passed **32 backend tests and 37 frontend tests**. The SAM template validated and all six bundles loaded locally. Four HTTP 401 responses are expected during the authentication checks. Neither command deploys resources.
+
+## Further reading
+
+- [Demo and expected results](docs/F11-DEMO.md)
+- [Architecture](docs/FINAL_ARCHITECTURE.md)
+- [API reference](docs/API_REFERENCE.md)
+- [Database schema](docs/DATABASE_SCHEMA.md)
+- [Cognito and hosting setup](F10.md)
+
+## Development tools
+
+We used ChatGPT and Codex for implementation assistance, debugging, regression tests and documentation. We used Antigravity as the development environment.
